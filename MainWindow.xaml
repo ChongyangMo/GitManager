@@ -251,10 +251,9 @@
                             <TabItem Header="{Binding HistoryTitle}">
                                 <Grid>
                                     <Grid.RowDefinitions>
-                                        <RowDefinition Height="3*" />
-                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="3*" MinHeight="84" />
                                         <RowDefinition Height="4" />
-                                        <RowDefinition Height="2*" />
+                                        <RowDefinition Height="2*" MinHeight="120" />
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <ListBox x:Name="HistoryList" ItemsSource="{Binding History}" SelectedItem="{Binding SelectedCommit}"
@@ -268,35 +267,58 @@
                                             </Style>
                                         </ListBox.ItemContainerStyle>
                                     </ListBox>
-                                    <Border Grid.Row="1" Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="12,8"
-                                            Visibility="{Binding HasSelectedCommitBody, Converter={StaticResource BoolVisibility}}">
-                                        <ScrollViewer MaxHeight="72" VerticalScrollBarVisibility="Auto">
-                                            <TextBlock Text="{Binding SelectedCommitBody}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
-                                        </ScrollViewer>
-                                    </Border>
-                                    <GridSplitter Grid.Row="2" Height="4" HorizontalAlignment="Stretch" Background="{DynamicResource BorderBrush}" />
-                                    <ListBox x:Name="HistoryFilesList" Grid.Row="3" ItemsSource="{Binding HistoryFiles}" SelectedItem="{Binding SelectedHistoryFile}"
-                                             SelectionChanged="HistoryFileSelected" Padding="0,4">
-                                        <ListBox.Style>
-                                            <Style TargetType="ListBox" BasedOn="{StaticResource WorkspaceList}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsHistoryLoading}" Value="True">
-                                                        <DataTrigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetProperty="Opacity" To="0.55" BeginTime="0:0:0.25" Duration="0:0:0.12" /></Storyboard></BeginStoryboard></DataTrigger.EnterActions>
-                                                        <DataTrigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.08" /></Storyboard></BeginStoryboard></DataTrigger.ExitActions>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </ListBox.Style>
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <DockPanel ToolTip="{Binding Path}">
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" Margin="8,0,0,0" />
-                                                    <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
-                                                </DockPanel>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                    <Border Grid.Row="4" Padding="10,8" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
+                                    <GridSplitter Grid.Row="1" Height="4" HorizontalAlignment="Stretch" Background="{DynamicResource BorderBrush}" />
+                                    <Grid Grid.Row="2">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition>
+                                                <RowDefinition.Style>
+                                                    <Style TargetType="RowDefinition">
+                                                        <Setter Property="Height" Value="88" />
+                                                        <Setter Property="MinHeight" Value="0" />
+                                                        <Setter Property="MaxHeight" Value="0" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasSelectedCommitBody}" Value="True">
+                                                                <Setter Property="MinHeight" Value="44" />
+                                                                <Setter Property="MaxHeight" Value="10000" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </RowDefinition.Style>
+                                            </RowDefinition>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" MinHeight="64" />
+                                        </Grid.RowDefinitions>
+                                        <Border Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                                                Visibility="{Binding HasSelectedCommitBody, Converter={StaticResource BoolVisibility}}">
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,8">
+                                                <TextBlock Text="{Binding SelectedCommitBody}" TextWrapping="Wrap" VerticalAlignment="Top" FontSize="12" LineHeight="18" Foreground="{DynamicResource MutedBrush}" />
+                                            </ScrollViewer>
+                                        </Border>
+                                        <GridSplitter Grid.Row="1" Height="4" HorizontalAlignment="Stretch" Background="{DynamicResource BorderBrush}"
+                                                      Visibility="{Binding HasSelectedCommitBody, Converter={StaticResource BoolVisibility}}" />
+                                        <ListBox x:Name="HistoryFilesList" Grid.Row="2" ItemsSource="{Binding HistoryFiles}" SelectedItem="{Binding SelectedHistoryFile}"
+                                                 SelectionChanged="HistoryFileSelected" Padding="0,4">
+                                            <ListBox.Style>
+                                                <Style TargetType="ListBox" BasedOn="{StaticResource WorkspaceList}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsHistoryLoading}" Value="True">
+                                                            <DataTrigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetProperty="Opacity" To="0.55" BeginTime="0:0:0.25" Duration="0:0:0.12" /></Storyboard></BeginStoryboard></DataTrigger.EnterActions>
+                                                            <DataTrigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.08" /></Storyboard></BeginStoryboard></DataTrigger.ExitActions>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ListBox.Style>
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel ToolTip="{Binding Path}">
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" Margin="8,0,0,0" />
+                                                        <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </Grid>
+                                    <Border Grid.Row="3" Padding="10,8" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
                                         <StackPanel Orientation="Horizontal">
                                             <Button Content="恢复此文件" Style="{StaticResource CompactButton}" Margin="0,0,8,0" IsEnabled="{Binding CanWriteRepository}" Click="RestoreFileClicked" />
                                             <Button Content="恢复此版本" Style="{StaticResource CompactButton}" IsEnabled="{Binding CanWriteRepository}" Click="RestoreVersionClicked" />

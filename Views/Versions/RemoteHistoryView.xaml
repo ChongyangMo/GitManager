@@ -3,22 +3,44 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="3*" />
-            <RowDefinition Height="Auto" />
+            <RowDefinition Height="3*" MinHeight="84" />
             <RowDefinition Height="4" />
-            <RowDefinition Height="2*" />
+            <RowDefinition Height="2*" MinHeight="120" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <ListBox ItemsSource="{Binding RemoteHistory}" SelectedItem="{Binding SelectedRemoteCommit}" Style="{StaticResource WorkspaceList}" ItemTemplate="{StaticResource CommitRowTemplate}" SelectionChanged="CommitChanged" Padding="0,4" />
-        <Border Grid.Row="1" Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="12,8"
-                Visibility="{Binding HasSelectedRemoteCommitBody, Converter={StaticResource BoolVisibility}}">
-            <ScrollViewer MaxHeight="72" VerticalScrollBarVisibility="Auto">
-                <TextBlock Text="{Binding SelectedRemoteCommitBody}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
-            </ScrollViewer>
-        </Border>
-        <GridSplitter Grid.Row="2" Height="4" HorizontalAlignment="Stretch" Background="{DynamicResource BorderBrush}" />
-        <ListBox Grid.Row="3" ItemsSource="{Binding RemoteFiles}" SelectedItem="{Binding SelectedRemoteFile}" Style="{StaticResource WorkspaceList}" ItemTemplate="{StaticResource VersionFileTemplate}" SelectionChanged="FileChanged" Padding="0,4" />
-        <Border Grid.Row="4" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,8">
+        <GridSplitter Grid.Row="1" Height="4" HorizontalAlignment="Stretch" Background="{DynamicResource BorderBrush}" />
+        <Grid Grid.Row="2">
+            <Grid.RowDefinitions>
+                <RowDefinition>
+                    <RowDefinition.Style>
+                        <Style TargetType="RowDefinition">
+                            <Setter Property="Height" Value="88" />
+                            <Setter Property="MinHeight" Value="0" />
+                            <Setter Property="MaxHeight" Value="0" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasSelectedRemoteCommitBody}" Value="True">
+                                    <Setter Property="MinHeight" Value="44" />
+                                    <Setter Property="MaxHeight" Value="10000" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </RowDefinition.Style>
+                </RowDefinition>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" MinHeight="64" />
+            </Grid.RowDefinitions>
+            <Border Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                    Visibility="{Binding HasSelectedRemoteCommitBody, Converter={StaticResource BoolVisibility}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,8">
+                    <TextBlock Text="{Binding SelectedRemoteCommitBody}" TextWrapping="Wrap" VerticalAlignment="Top" FontSize="12" LineHeight="18" Foreground="{DynamicResource MutedBrush}" />
+                </ScrollViewer>
+            </Border>
+            <GridSplitter Grid.Row="1" Height="4" HorizontalAlignment="Stretch" Background="{DynamicResource BorderBrush}"
+                          Visibility="{Binding HasSelectedRemoteCommitBody, Converter={StaticResource BoolVisibility}}" />
+            <ListBox Grid.Row="2" ItemsSource="{Binding RemoteFiles}" SelectedItem="{Binding SelectedRemoteFile}" Style="{StaticResource WorkspaceList}" ItemTemplate="{StaticResource VersionFileTemplate}" SelectionChanged="FileChanged" Padding="0,4" />
+        </Grid>
+        <Border Grid.Row="3" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,8">
             <StackPanel Orientation="Horizontal">
                 <Button Content="对比到本地" Style="{StaticResource CompactButton}" Margin="0,0,8,0" Click="CompareClicked" />
                 <Button Content="恢复此版本" IsEnabled="{Binding CanWriteRepository}" Style="{StaticResource CompactButton}" Click="RestoreClicked" />
