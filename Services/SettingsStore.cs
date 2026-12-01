@@ -10,6 +10,8 @@ public sealed class AppSettings
     public List<string> Repositories { get; set; } = [];
     public string? LastRepository { get; set; }
     public string Theme { get; set; } = "System";
+    public bool DiffUnifiedMode { get; set; } = true;
+    public bool DiffChangesOnly { get; set; }
     public GitHub.GitHubOptions GitHub { get; set; } = new();
     public Dictionary<string, Layout.PaneLayoutState> WorkspaceLayout { get; set; } = new();
     public List<string> IgnoredRepositories { get; set; } = [];

@@ -12,14 +12,27 @@ public sealed class RepositoryBookmark(string path) : ObservableObject
     private string _conflictHint = "";
     private string _repositoryTarget = "";
     private int? _pendingPushCount;
+    private int _uncommittedCount;
     public int? PendingPushCount => _pendingPushCount;
     public bool HasPendingPush => _pendingPushCount is > 0;
     public string PendingPushHint => HasPendingPush ? $"有 {_pendingPushCount} 个本地提交待推送" : "";
+    public int UncommittedCount => _uncommittedCount;
+    public bool HasUncommittedChanges => _uncommittedCount > 0;
+    public string UncommittedLabel => _uncommittedCount > 99 ? "99+" : _uncommittedCount > 0 ? _uncommittedCount.ToString() : "";
+    public string UncommittedHint => HasUncommittedChanges ? $"有 {_uncommittedCount} 个未提交改动" : "";
     public void UpdatePendingPushCount(int? count)
     {
         if (!Set(ref _pendingPushCount, count, nameof(PendingPushCount))) return;
         Notify(nameof(HasPendingPush));
         Notify(nameof(PendingPushHint));
+    }
+    public void UpdateUncommittedCount(int count)
+    {
+        int normalized = Math.Max(0, count);
+        if (!Set(ref _uncommittedCount, normalized, nameof(UncommittedCount))) return;
+        Notify(nameof(HasUncommittedChanges));
+        Notify(nameof(UncommittedLabel));
+        Notify(nameof(UncommittedHint));
     }
     private string _path = Services.Repositories.RepositoryPaths.Actual(path);
     public string Path => _path;
@@ -72,8 +85,10 @@ public sealed class ChangedFile(string path, string? originalPath, char indexSta
     public char IndexState { get; } = indexState;
     public char WorktreeState { get; } = worktreeState;
     public bool Selected { get => _selected; set => Set(ref _selected, value); }
+    public bool IsUntracked => IndexState == '?' && WorktreeState == '?';
     public bool IsConflict => IndexState == 'U' || WorktreeState == 'U' || (IndexState, WorktreeState) is ('A', 'A') or ('D', 'D');
     public string State => IsConflict ? "冲突" : IndexState == '?' ? "新增" : IndexState == 'R' || WorktreeState == 'R' ? "重命名" : IndexState == 'D' || WorktreeState == 'D' ? "删除" : IndexState == 'A' ? "新增" : "修改";
+    public string StateCode => IsConflict ? "冲" : IndexState == '?' || IndexState == 'A' ? "增" : IndexState == 'D' || WorktreeState == 'D' ? "删" : IndexState == 'R' || WorktreeState == 'R' ? "名" : "改";
     public IEnumerable<string> Paths => OriginalPath is null ? [Path] : [OriginalPath, Path];
 }
 

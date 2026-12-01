@@ -44,7 +44,7 @@ public sealed partial class MainViewModel
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCancellation.Token);
         _commitSummaryCancellation = cancellation;
         SetSummaryCost(null);
-        Notify(nameof(IsGeneratingCommitMessage)); Notify(nameof(GenerateCommitMessageLabel));
+        Notify(nameof(IsGeneratingCommitMessage)); Notify(nameof(GenerateCommitMessageLabel)); Notify(nameof(IsStatusModalVisible));
         Status = "正在总结勾选改动";
         try
         {
@@ -92,7 +92,7 @@ public sealed partial class MainViewModel
             if (ReferenceEquals(_commitSummaryCancellation, cancellation))
             {
                 _commitSummaryCancellation = null;
-                Notify(nameof(IsGeneratingCommitMessage)); Notify(nameof(GenerateCommitMessageLabel));
+                Notify(nameof(IsGeneratingCommitMessage)); Notify(nameof(GenerateCommitMessageLabel)); Notify(nameof(IsStatusModalVisible));
             }
         }
     }

@@ -37,10 +37,12 @@ public sealed partial class MainViewModel
         try
         {
             Repository = bookmark;
+            IsShowingReadme = false;
             if (_workspaceCache.TryGetValue(bookmark.Path, out var cached))
             {
-                // 点击仓库时总是先显示说明页，不沿用上次停留的标签页。
-                ApplyWorkspace(cached, ReadmeTab);
+                // 切换仓库时智能落脚：有未提交改动进改动页，否则看本地历史。
+                int smartTab = cached.Content.Snapshot.Changes.Count > 0 ? ChangesTab : HistoryTab;
+                ApplyWorkspace(cached, smartTab);
                 SetWorkspaceLoading(false);
             }
             else
@@ -115,18 +117,18 @@ public sealed partial class MainViewModel
             var content = await read;
             if (_disposed || generation != _workspaceGeneration || Repository?.Path != root || IsBusy) return;
             int requestedTab = ActiveTab;
-            bool loadRequestedTab = _workspaceLoading && requestedTab != content.Selection.Tab;
+            bool loadRequestedTab = _workspaceLoading && requestedTab != content.Selection.Tab && !content.Selection.AutoSelectTab;
             if (loadRequestedTab) content = content with { Selection = content.Selection with { Tab = requestedTab } };
             IsBusy = true;
             try
             {
-                ApplyWorkspace(new(content, CommitMessage, CheckedChangePaths()));
+                ApplyWorkspace(new(content, CommitMessage, UncheckedChangePaths()));
                 SetWorkspaceLoading(false);
                 CacheCurrentWorkspace();
                 Status = "就绪";
             }
             finally { IsBusy = false; }
-            if (loadRequestedTab) _ = ShowActiveTabAsync();
+            if (loadRequestedTab || (ActiveTab != content.Selection.Tab && !IsShowingReadme)) _ = ShowActiveTabAsync();
             if (fetchAfter) StartBackgroundFetch();
         }
         catch (Exception ex)

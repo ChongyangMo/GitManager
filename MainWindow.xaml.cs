@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -15,6 +16,9 @@ namespace GitManager;
 public partial class MainWindow : Window
 {
     public MainViewModel ViewModel { get; }
+    private GridLength _savedWorkspaceWidth = new(330);
+    private ListCollectionView? _repositoriesView;
+
     public MainWindow(MainViewModel viewModel)
     {
         ViewModel = viewModel;
@@ -22,19 +26,66 @@ public partial class MainWindow : Window
         DataContext = viewModel;
         GroupRepositoriesByRemote();
         FitToWorkArea();
-        ThemeService.Attach(this, "CardBrush"); // 最上面是侧栏顶部和工具栏（卡片色）
-        Closed += (_, _) => viewModel.Dispose();
+        ThemeService.Attach(this, "CardBrush");
+        viewModel.PropertyChanged += ViewModelPropertyChanged;
+        Closed += (_, _) =>
+        {
+            viewModel.PropertyChanged -= ViewModelPropertyChanged;
+            viewModel.Dispose();
+        };
     }
-    // 导航栏按远程 Git 服务分组，组内保持原有顺序；读取到分组后实时移入对应分组，并保持当前选中的仓库。
+
+    private void ViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.IsPreviewExpanded))
+            ApplyPreviewExpansion();
+        else if (e.PropertyName == nameof(MainViewModel.IsSidebarExpanded))
+            ApplySidebarExpansion();
+    }
+
+    private void ApplyPreviewExpansion()
+    {
+        if (ViewModel.IsPreviewExpanded)
+        {
+            if (WorkspaceListColumn.ActualWidth > 0) _savedWorkspaceWidth = new GridLength(WorkspaceListColumn.ActualWidth);
+            WorkspaceListColumn.MinWidth = 0;
+            WorkspaceListColumn.Width = new GridLength(0);
+            WorkspaceSplitterColumn.Width = new GridLength(0);
+            WorkspaceSplitter.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            WorkspaceListColumn.MinWidth = 265;
+            WorkspaceListColumn.Width = _savedWorkspaceWidth;
+            WorkspaceSplitterColumn.Width = new GridLength(4);
+            WorkspaceSplitter.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void ApplySidebarExpansion()
+    {
+        bool expanded = ViewModel.IsSidebarExpanded;
+        SidebarColumn.Width = expanded ? new GridLength(224) : new GridLength(0);
+        SidebarBorder.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        ExpandSidebarButton.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ToggleSidebarClicked(object sender, RoutedEventArgs e)
+        => ViewModel.IsSidebarExpanded = !ViewModel.IsSidebarExpanded;
+
+    private async void ToggleThemeClicked(object sender, RoutedEventArgs e)
+        => await ViewModel.SetThemeAsync(ThemeService.IsDark ? "Light" : "Dark");
+
     private void GroupRepositoriesByRemote()
     {
-        var view = (ListCollectionView)CollectionViewSource.GetDefaultView(ViewModel.Repositories);
-        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(RepositoryBookmark.RemoteGroup)) { CustomSort = new RemoteGroupComparer() });
-        view.LiveGroupingProperties.Add(nameof(RepositoryBookmark.RemoteGroup));
-        view.IsLiveGrouping = true;
-        view.SortDescriptions.Add(new System.ComponentModel.SortDescription(nameof(RepositoryBookmark.ListOrder), System.ComponentModel.ListSortDirection.Ascending));
-        view.LiveSortingProperties.Add(nameof(RepositoryBookmark.ListOrder));
-        view.IsLiveSorting = true;
+        _repositoriesView = (ListCollectionView)CollectionViewSource.GetDefaultView(ViewModel.Repositories);
+        _repositoriesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(RepositoryBookmark.RemoteGroup)) { CustomSort = new RemoteGroupComparer() });
+        _repositoriesView.LiveGroupingProperties.Add(nameof(RepositoryBookmark.RemoteGroup));
+        _repositoriesView.IsLiveGrouping = true;
+        _repositoriesView.SortDescriptions.Add(new SortDescription(nameof(RepositoryBookmark.ListOrder), ListSortDirection.Ascending));
+        _repositoriesView.LiveSortingProperties.Add(nameof(RepositoryBookmark.ListOrder));
+        _repositoriesView.IsLiveSorting = true;
+        _repositoriesView.Filter = FilterRepository;
         ViewModel.Repositories.CollectionChanged += (_, e) =>
         {
             foreach (RepositoryBookmark bookmark in e.NewItems ?? Array.Empty<RepositoryBookmark>()) bookmark.PropertyChanged += RepositoryGroupChanged;
@@ -42,7 +93,20 @@ public partial class MainWindow : Window
         };
         foreach (var bookmark in ViewModel.Repositories) bookmark.PropertyChanged += RepositoryGroupChanged;
     }
-    private void RepositoryGroupChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+
+    private bool FilterRepository(object item)
+    {
+        string query = ViewModel.RepositorySearchText.Trim();
+        if (query.Length == 0) return true;
+        if (item is not RepositoryBookmark repo) return true;
+        return repo.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || repo.RemoteGroup.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || repo.DisplayPath.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void RepositorySearchChanged(object sender, TextChangedEventArgs e) => _repositoriesView?.Refresh();
+
+    private void RepositoryGroupChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is not (nameof(RepositoryBookmark.RemoteGroup) or nameof(RepositoryBookmark.ListOrder))) return;
         Dispatcher.BeginInvoke(() =>
@@ -51,6 +115,7 @@ public partial class MainWindow : Window
                 RepositoryList.SetCurrentValue(ListBox.SelectedItemProperty, ViewModel.Repository);
         }, System.Windows.Threading.DispatcherPriority.Background);
     }
+
     private sealed class RemoteGroupComparer : System.Collections.IComparer
     {
         public int Compare(object? x, object? y)
@@ -60,26 +125,30 @@ public partial class MainWindow : Window
             return order != 0 ? order : StringComparer.OrdinalIgnoreCase.Compare(a, b);
         }
     }
-    // 小屏幕上默认尺寸可能超出可用区域，按工作区比例收缩。
+
     private void FitToWorkArea()
     {
         var area = SystemParameters.WorkArea;
-        Width = Math.Max(Math.Min(Width, area.Width * 0.85), Math.Min(MinWidth, area.Width));
+        Width = Math.Max(Math.Min(Width, area.Width * 0.88), Math.Min(MinWidth, area.Width));
         Height = Math.Max(Math.Min(Height, area.Height * 0.88), Math.Min(MinHeight, area.Height));
     }
+
     private string? ChooseFolder(string title)
     {
         var picker = new OpenFolderDialog { Title = title };
         return picker.ShowDialog(this) == true ? picker.FolderName : null;
     }
+
     private void AddMenuClicked(object sender, RoutedEventArgs e)
     {
         if (sender is Button { ContextMenu: { } menu } button) { menu.PlacementTarget = button; menu.IsOpen = true; }
     }
+
     private async void AddRepositoryClicked(object sender, RoutedEventArgs e)
     {
         if (ChooseFolder("添加本地仓库") is { } path) await ViewModel.OpenRepositoryAsync(path);
     }
+
     private async void AddRemoteRepositoryClicked(object sender, RoutedEventArgs e)
     {
         string defaultAlias = ViewModel.Settings.Value.RemoteHosts?.Hosts.FirstOrDefault(host => host.Enabled)?.Alias is { Length: > 0 } alias ? alias : "macmini";
@@ -92,98 +161,56 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, Services.AppLog.Clean(ex.Message), "无法添加远端仓库", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, AppLog.Clean(ex.Message), "无法添加远端仓库", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
+
     private async void CreateRepositoryClicked(object sender, RoutedEventArgs e)
     {
         if (ChooseFolder("选择要建立仓库的文件夹") is { } path) await ViewModel.CreateRepositoryAsync(path);
     }
+
     private async void CloneRepositoryClicked(object sender, RoutedEventArgs e)
     {
         var dialog = new FormWindow("克隆仓库", new("仓库地址"), new("本地空目录", picker: "folder")) { Owner = this };
         if (dialog.ShowDialog() == true) await ViewModel.CloneRepositoryAsync(dialog.Fields[0].Value.Trim(), dialog.Fields[1].Value.Trim());
     }
+
     private async void RepositoryChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ViewModel.IsBusy || RepositoryList.SelectedItem is not RepositoryBookmark repository || repository == ViewModel.Repository) return;
         await ViewModel.OpenRepositoryAsync(repository.Path);
     }
-    private async void RemoveRepositoryClicked(object sender, RoutedEventArgs e)
-    {
-        if (RepositoryList.SelectedItem is RepositoryBookmark repository) await ViewModel.RemoveRepositoryAsync(repository);
-    }
+
     private async void RefreshClicked(object sender, RoutedEventArgs e) => await ViewModel.RefreshAsync();
-    private async void CommitClicked(object sender, RoutedEventArgs e) => await ViewModel.CommitAsync();
+    private async void CommitClicked(object sender, RoutedEventArgs e) => await ViewModel.CommitAsync(pushAfter: false);
+    private async void CommitAndPushClicked(object sender, RoutedEventArgs e) => await ViewModel.CommitAsync(pushAfter: true);
     private async void GenerateSummaryClicked(object sender, RoutedEventArgs e) => await ViewModel.GenerateCommitMessageAsync();
     private void SelectAllClicked(object sender, RoutedEventArgs e) { foreach (var file in ViewModel.Changes) file.Selected = true; }
     private void SelectNoneClicked(object sender, RoutedEventArgs e) { foreach (var file in ViewModel.Changes) file.Selected = false; }
     private async void ChangeSelected(object sender, SelectionChangedEventArgs e) { if (!ViewModel.IsBusy) await ViewModel.ShowChangeAsync(); }
+
     private async void CommitSelected(object sender, SelectionChangedEventArgs e)
     {
         if (ViewModel.IsBusy || ViewModel.IsUpdatingHistorySelection || sender is not ListBox list) return;
         ViewModel.SelectedCommit = list.SelectedItem as CommitInfo;
         await ViewModel.ShowCommitAsync();
     }
+
     private async void HistoryFileSelected(object sender, SelectionChangedEventArgs e)
     {
         if (ViewModel.IsBusy || ViewModel.IsUpdatingHistorySelection || sender is not ListBox list) return;
         ViewModel.SelectedHistoryFile = list.SelectedItem as HistoryFile;
         await ViewModel.ShowChangeAsync();
     }
+
     private async void TabChanged(object sender, SelectionChangedEventArgs e)
     {
         if (e.Source != WorkspaceTabs || ViewModel.IsBusy) return;
         ViewModel.ActiveTab = WorkspaceTabs.SelectedIndex;
         await ViewModel.ShowActiveTabAsync();
     }
-    private async void BranchChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded || ViewModel.IsBusy || !ViewModel.HasRepository || BranchBox.SelectedItem is not string branch) return;
-        await ViewModel.SwitchBranchAsync(branch);
-    }
-    private async void NewBranchClicked(object sender, RoutedEventArgs e)
-    {
-        var dialog = new FormWindow("新建分支", new FormField("分支名称")) { Owner = this };
-        if (dialog.ShowDialog() == true) await ViewModel.SwitchBranchAsync(dialog.Fields[0].Value.Trim(), create: true);
-    }
-    private async void FetchClicked(object sender, RoutedEventArgs e) => await ViewModel.SynchronizeAsync("fetch");
-    private async void PullClicked(object sender, RoutedEventArgs e) => await ViewModel.SynchronizeAsync("pull");
-    private async void PushClicked(object sender, RoutedEventArgs e) => await ViewModel.SynchronizeAsync("push");
-    private async void RemoteClicked(object sender, RoutedEventArgs e)
-    {
-        var dialog = new FormWindow("远程仓库", new FormField((ViewModel.SelectedRemoteBranch?.RemoteName ?? "origin") + " 地址", ViewModel.ActiveRemoteUrl)) { Owner = this };
-        if (dialog.ShowDialog() == true) await ViewModel.SaveRemoteAsync(dialog.Fields[0].Value);
-    }
-    private async void GitHubVisibilityClicked(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.GitHubVisibility is not { } current) { ViewModel.ReloadGitHubVisibility(); return; }
-        string name = ViewModel.GitHubRepositoryName;
-        string message = current.IsPrivate
-            ? $"将 {name} 改为公开后，任何人都能查看全部代码和提交历史。\n确认改为公开？"
-            : $"将 {name} 改为私有后，只有你和协作者可以访问，非协作者的星标和关注会被移除。\n确认改为私有？";
-        if (MessageBox.Show(this, message, "修改 GitHub 可见性", MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK)
-            await ViewModel.ChangeGitHubVisibilityAsync();
-    }
-    private async void RestoreVersionClicked(object sender, RoutedEventArgs e) => await RestoreAsync(fileOnly: false);
-    private async void RestoreFileClicked(object sender, RoutedEventArgs e) => await RestoreAsync(fileOnly: true);
-    private async Task RestoreAsync(bool fileOnly)
-    {
-        if (ViewModel.SelectedCommit is not { } commit || fileOnly && ViewModel.SelectedHistoryFile is null) return;
-        string target = fileOnly ? "此文件" : "整个工作区";
-        if (MessageBox.Show(this, $"将{target}恢复到 {commit.ShortHash}。\n当前相关修改会先保存到“恢复点”，已有提交历史继续保留。", "恢复代码", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
-            await ViewModel.RestoreAsync(fileOnly);
-    }
-    private async void RecoveryClicked(object sender, RoutedEventArgs e)
-    {
-        RecoveryPoint? selected = null;
-        await ViewModel.ExecuteAsync("正在读取恢复点", async () =>
-        {
-            var dialog = new RecoveryWindow(await ViewModel.Git.ReadRecoveryPointsAsync(ViewModel.Root)) { Owner = this };
-            if (dialog.ShowDialog() == true) selected = dialog.Selected;
-        });
-        if (selected is not null) await ViewModel.ApplyRecoveryPointAsync(selected);
-    }
+
     private async void SettingsClicked(object sender, RoutedEventArgs e)
     {
         List<FormField> fields = [new("Git 程序", ViewModel.Settings.Value.GitExecutablePath, "file"), new("提交邮箱", ViewModel.HasRepository ? ViewModel.UserEmail : ViewModel.Settings.Value.GitHub.CommitEmail)];
@@ -200,7 +227,7 @@ public partial class MainWindow : Window
         }
         dialog.ShowOption("开机自启动", startupEnabled);
         dialog.ShowAction("打开日志", OpenLogs);
-        dialog.ShowAction("大模型总结", () => GitManager.Views.CommitMessages.QwenSettingsWindow.Open(dialog, ViewModel));
+        dialog.ShowAction("大模型总结", () => Views.CommitMessages.QwenSettingsWindow.Open(dialog, ViewModel));
         if (dialog.ShowDialog() == true)
         {
             if (dialog.OptionValue != startupEnabled)
@@ -216,41 +243,24 @@ public partial class MainWindow : Window
             await ViewModel.SaveSettingsAsync(fields[0].Value.Trim(), dialog.Theme, fields.Count > 2 ? fields[2].Value : "", fields[1].Value.Trim());
         }
     }
+
     private static void OpenLogs()
     {
         string directory = Path.Combine(SettingsStore.DataDirectory, "logs");
         Directory.CreateDirectory(directory);
         Process.Start(new ProcessStartInfo("explorer.exe", directory) { UseShellExecute = true });
     }
-    private async void OpenRepositoryFolderClicked(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.Repository is not { } repository) return;
-        if (repository.IsRemote)
-        {
-            await ViewModel.ExecuteAsync("正在远端打开目录", async () => await ViewModel.Git.RemoteFiles.OpenInFinderAsync(repository.Path));
-            return;
-        }
-        if (Directory.Exists(repository.Path))
-            Process.Start(new ProcessStartInfo("explorer.exe", repository.Path) { UseShellExecute = true });
-    }
-    private void RemoteAddressNavigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
-    {
-        e.Handled = true;
-        if (e.Uri is { IsAbsoluteUri: true, Scheme: "http" or "https" } uri)
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
-    }
-    private void OpenReadmeClicked(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.Readme is { IsRemote: false } readme && File.Exists(readme.Path))
-            Process.Start(new ProcessStartInfo(readme.Path) { UseShellExecute = true });
-    }
+
     private async void WindowKeyDown(object sender, KeyEventArgs e)
     {
         if (ViewModel.IsBusy) return;
         if (e.Key == Key.F5) { e.Handled = true; await ViewModel.RefreshAsync(); }
-        else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && ViewModel.HasRepository) { e.Handled = true; await ViewModel.CommitAsync(); }
+        else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && ViewModel.HasRepository) { e.Handled = true; await ViewModel.CommitAsync(pushAfter: false); }
         else if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; AddRepositoryClicked(sender, e); }
+        else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; if (!ViewModel.IsSidebarExpanded) ViewModel.IsSidebarExpanded = true; RepositorySearchBox.Focus(); RepositorySearchBox.SelectAll(); }
+        else if (e.Key == Key.Escape && ViewModel.IsShowingReadme) { e.Handled = true; ViewModel.IsShowingReadme = false; }
     }
+
     private async void RepositoryDropped(object sender, DragEventArgs e)
     {
         if (!ViewModel.IsBusy && e.Data.GetData(DataFormats.FileDrop) is string[] paths)

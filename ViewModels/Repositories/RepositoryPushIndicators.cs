@@ -45,8 +45,12 @@ public sealed partial class MainViewModel
             try
             {
                 int? count = await RepositoryPushStatus.ReadAsync(Git, bookmark.Path);
+                int? uncommitted = bookmark.IsRemote ? null : (await Git.ReadChangesAsync(bookmark.Path, _lifetimeCancellation.Token)).Count;
                 if (!_disposed && _repositoryPushRevisions.GetValueOrDefault(bookmark.Path) == revision && Repositories.Contains(bookmark))
+                {
                     bookmark.UpdatePendingPushCount(count);
+                    if (uncommitted is { } dirty) bookmark.UpdateUncommittedCount(dirty);
+                }
             }
             catch (OperationCanceledException) when (_disposed) { return; }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or TimeoutException)

@@ -39,16 +39,16 @@ public sealed partial class MainViewModel
     {
         bool sameRepository = string.Equals(_snapshotRoot, Root, StringComparison.OrdinalIgnoreCase);
         var content = await GetWorkspaceRead(Root, sameRepository ? CaptureWorkspaceSelection() : new());
-        ApplyWorkspace(new(content, CommitMessage, sameRepository ? CheckedChangePaths() : []));
+        ApplyWorkspace(new(content, CommitMessage, sameRepository ? UncheckedChangePaths() : []));
         SetWorkspaceLoading(false);
         _refreshAfterOperation = false;
     }
 
     public Task RemoveRepositoryAsync(RepositoryBookmark bookmark) => RemoveRepositoryCopyAsync(bookmark, false);
 
-    public Task SwitchBranchAsync(string branch, bool create = false) => ExecuteAsync("正在切换分支", async () =>
+    public Task SwitchBranchAsync(string branch, bool create = false, bool stashChanges = false) => ExecuteAsync("正在切换分支", async () =>
     {
-        try { await Git.SwitchBranchAsync(Root, branch, create); }
+        try { await Git.SwitchBranchAsync(Root, branch, create, stashChanges); }
         finally { await RefreshCoreAsync(); }
     });
 

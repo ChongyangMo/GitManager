@@ -49,7 +49,39 @@ public sealed partial class CommitMessageGenerator(GitRepositoryService git, Set
         return new(message!, source, content.Fingerprint, cost);
     }
 
-    private async Task<GeneratedCommitMessage> GenerateLocalAsync(string root, IReadOnlyList<ChangedFile> selected, CancellationToken token)
+    // 用于提交与自动同步：AI 不可用或改动过大（超过合理分批数）时自动回退本地规则，绝不阻塞提交，也不将内网代码发往公网。
+    public async Task<GeneratedCommitMessage> GenerateForCommitAsync(string root, IReadOnlyList<ChangedFile> selected, CancellationToken token)
+    {
+        const int maxAiBatches = 6;
+        try
+        {
+            var options = settings.Value.Qwen;
+            var routing = new RepositorySummaryRouting(git, settings);
+            var route = await routing.ResolveAsync([root], token);
+            if (route.Target == SummaryModelTarget.LocalRules)
+                return await GenerateLocalAsync(root, selected, token);
+
+            int maxInput = route.Target == SummaryModelTarget.GroupAi ? settings.Value.LuxAi.MaxInputCharacters : options.MaxInputCharacters;
+            var limits = route.Target == SummaryModelTarget.GroupAi
+                ? new QwenOptions { MaxInputCharacters = settings.Value.LuxAi.MaxInputCharacters, MaxFileCharacters = settings.Value.LuxAi.MaxFileCharacters }
+                : options;
+            var preview = await new CommitContentReader(git).ReadAsync(root, selected, limits, token);
+            if (preview.Parts.Count > maxAiBatches)
+            {
+                AppLog.Write($"改动共 {preview.Parts.Count} 批，超过自动 AI 总结上限（{maxAiBatches} 批），已改用本地规则生成提交说明");
+                return await GenerateLocalAsync(root, selected, token);
+            }
+            return await GenerateAsync(root, selected, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            AppLog.Write("自动 AI 总结不可用，已回退本地规则生成提交说明：" + AppLog.Clean(ex.Message), ex);
+            return await GenerateLocalAsync(root, selected, token);
+        }
+    }
+
+    public async Task<GeneratedCommitMessage> GenerateLocalAsync(string root, IReadOnlyList<ChangedFile> selected, CancellationToken token)
     {
         var reader = new LocalCommitSummaryReader(git);
         var source = await reader.ReadAsync(root, selected, token);

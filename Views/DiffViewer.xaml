@@ -1,41 +1,186 @@
-<UserControl x:Class="GitManager.Views.DiffViewer" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:views="clr-namespace:GitManager.Views" x:Name="Viewer">
+<UserControl x:Class="GitManager.Views.DiffViewer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:GitManager.Views"
+             xmlns:diff="clr-namespace:GitManager.Views.Diff"
+             xmlns:models="clr-namespace:GitManager.Models"
+             x:Name="Viewer">
     <Grid Background="{DynamicResource CardBrush}">
-        <Grid.RowDefinitions><RowDefinition Height="40" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="38" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 极简差异顶栏：文件名 + 增删统计 + 视图切换/跳转/全宽 -->
+        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="14,0,10,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ToggleButton Content="仅改动" IsChecked="{Binding ChangesOnly, ElementName=Viewer, Mode=TwoWay}" Style="{StaticResource TogglePillButton}" Margin="0,0,4,0" ToolTip="仅显示改动及上下文" />
+                    <ToggleButton x:Name="ModeToggle" Content="单栏" IsChecked="{Binding IsUnified, ElementName=Viewer, Mode=TwoWay}" Style="{StaticResource TogglePillButton}" Margin="0,0,6,0" ToolTip="切换单栏 / 并排对比" />
+                    <Button Content="↑" Style="{StaticResource CompactQuietButton}" MinWidth="26" Padding="4,0" Click="PreviousChange" ToolTip="上一处改动" />
+                    <Button Content="↓" Style="{StaticResource CompactQuietButton}" MinWidth="26" Padding="4,0" Margin="0,0,4,0" Click="NextChange" ToolTip="下一处改动" />
+                    <ToggleButton Content="全宽" IsChecked="{Binding IsExpanded, ElementName=Viewer, Mode=TwoWay}" Style="{StaticResource TogglePillButton}" ToolTip="展开 / 还原差异区" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="FilePathText" Text="{Binding FilePath, ElementName=Viewer}" ToolTip="{Binding FilePath, ElementName=Viewer}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="420" VerticalAlignment="Center" />
+                    <TextBlock x:Name="AddedStats" Foreground="{DynamicResource SuccessBrush}" FontFamily="Consolas" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                    <TextBlock x:Name="RemovedStats" Foreground="{DynamicResource DangerBrush}" FontFamily="Consolas" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- 并排模式下的左右版本副表头（单栏模式自动隐藏） -->
+        <Border x:Name="SplitHeaderBar" Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Background="{DynamicResource SubtleSurfaceBrush}" Height="26" Visibility="Collapsed">
             <Grid x:Name="HeaderGrid">
                 <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                <Border Padding="16,0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0"><TextBlock Text="{Binding Comparison.BeforeLabel, ElementName=Viewer}" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" /></Border>
-                <Border Grid.Column="1" Padding="16,0,6,0"><DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Content="上一处" Style="{StaticResource QuietButton}" MinWidth="52" Padding="6,0" Click="PreviousChange" /><Button Content="下一处" Style="{StaticResource QuietButton}" MinWidth="52" Padding="6,0" Click="NextChange" /></StackPanel><TextBlock Text="{Binding Comparison.AfterLabel, ElementName=Viewer}" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" /></DockPanel></Border>
+                <Border Padding="14,0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+                    <TextBlock Text="{Binding Comparison.BeforeLabel, ElementName=Viewer}" VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                </Border>
+                <Border Grid.Column="1" Padding="14,0">
+                    <TextBlock Text="{Binding Comparison.AfterLabel, ElementName=Viewer}" VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                </Border>
             </Grid>
         </Border>
-        <!-- 左右两栏在同一行模板内，纵向滚动天然同步；横向由各自的滚动条统一平移整栏文本。 -->
-        <ListBox x:Name="DiffList" Grid.Row="1" ItemsSource="{Binding Rows, ElementName=Viewer}" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource TextBrush}" FontFamily="Cascadia Mono,Consolas" FontSize="12" ItemContainerStyle="{StaticResource DiffItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.ScrollChanged="DiffScrolled" PreviewMouseWheel="DiffMouseWheel" ContextMenuOpening="DiffMenuOpening" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling" SelectionMode="Extended">
-            <ListBox.ContextMenu><ContextMenu><MenuItem x:Name="CopyBeforeItem" Header="复制原文件" Click="CopyBefore" /><MenuItem x:Name="CopyAfterItem" Header="复制当前文件" Click="CopyAfter" /></ContextMenu></ListBox.ContextMenu>
-            <ListBox.ItemTemplate><DataTemplate>
-                <Grid MinHeight="21">
-                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="1" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                    <DockPanel x:Name="BeforeCell" Background="Transparent">
-                        <TextBlock Text="{Binding BeforeNumber}" Width="46" Padding="0,2,10,2" TextAlignment="Right" Foreground="{DynamicResource MutedBrush}" />
-                        <views:DiffLinePanel><TextBlock Text="{Binding Before}" Padding="6,2,16,2" RenderTransform="{Binding BeforeShift, RelativeSource={RelativeSource AncestorType=views:DiffViewer}}" /></views:DiffLinePanel>
-                    </DockPanel>
-                    <Border Grid.Column="1" Background="{DynamicResource BorderBrush}" />
-                    <DockPanel x:Name="AfterCell" Grid.Column="2" Background="Transparent">
-                        <TextBlock Text="{Binding AfterNumber}" Width="46" Padding="0,2,10,2" TextAlignment="Right" Foreground="{DynamicResource MutedBrush}" />
-                        <views:DiffLinePanel><TextBlock Text="{Binding After}" Padding="6,2,16,2" RenderTransform="{Binding AfterShift, RelativeSource={RelativeSource AncestorType=views:DiffViewer}}" /></views:DiffLinePanel>
-                    </DockPanel>
-                </Grid>
-                <DataTemplate.Triggers>
-                    <DataTrigger Binding="{Binding Removed}" Value="True"><Setter TargetName="BeforeCell" Property="Background" Value="{DynamicResource DangerHoverBrush}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding Added}" Value="True"><Setter TargetName="AfterCell" Property="Background" Value="{DynamicResource SelectBrush}" /></DataTrigger>
-                </DataTemplate.Triggers>
-            </DataTemplate></ListBox.ItemTemplate>
+
+        <!-- 单栏（Unified）差异列表：代码完整无双栏挤压，支持行内高亮与 Ctrl+C 复制选中行 -->
+        <ListBox x:Name="UnifiedList" Grid.Row="2" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource TextBrush}"
+                 FontFamily="Cascadia Mono,Consolas" FontSize="12.5"
+                 ItemContainerStyle="{StaticResource DiffItem}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
+                 SelectionMode="Extended" PreviewKeyDown="ListKeyDown" MouseDoubleClick="UnifiedRowDoubleClicked"
+                 ContextMenuOpening="UnifiedMenuOpening">
+            <ListBox.ContextMenu>
+                <ContextMenu>
+                    <MenuItem x:Name="UnifiedCopySelectedItem" Header="复制选中行" Click="CopySelectedUnified" />
+                    <Separator />
+                    <MenuItem Header="复制原文件" Click="CopyBefore" />
+                    <MenuItem Header="复制当前文件" Click="CopyAfter" />
+                </ContextMenu>
+            </ListBox.ContextMenu>
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="{x:Type models:UnifiedDiffRow}">
+                    <Grid x:Name="RowGrid" MinHeight="22" Background="Transparent">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="42" />
+                            <ColumnDefinition Width="42" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding OldNumber}" Padding="0,2,8,2" TextAlignment="Right" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding NewNumber}" Padding="0,2,8,2" TextAlignment="Right" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center" />
+                        <TextBlock x:Name="MarkerText" Grid.Column="2" Text="{Binding Marker}" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                        <diff:DiffLineText x:Name="CodeText" Grid.Column="3" LineText="{Binding Text}" Segments="{Binding Segments}" Padding="4,2,20,2" VerticalAlignment="Center" />
+                    </Grid>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:UnifiedRowKind.Removed}">
+                            <Setter TargetName="RowGrid" Property="Background" Value="{DynamicResource DiffDelBrush}" />
+                            <Setter TargetName="MarkerText" Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                            <Setter TargetName="CodeText" Property="HighlightBrushKey" Value="DiffDelHighlightBrush" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:UnifiedRowKind.Added}">
+                            <Setter TargetName="RowGrid" Property="Background" Value="{DynamicResource DiffAddBrush}" />
+                            <Setter TargetName="MarkerText" Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                            <Setter TargetName="CodeText" Property="HighlightBrushKey" Value="DiffAddHighlightBrush" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:UnifiedRowKind.Fold}">
+                            <Setter TargetName="RowGrid" Property="Background" Value="{DynamicResource DiffFoldBrush}" />
+                            <Setter TargetName="CodeText" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                            <Setter TargetName="CodeText" Property="FontFamily" Value="Microsoft YaHei UI" />
+                            <Setter TargetName="CodeText" Property="FontSize" Value="11.5" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                            <Setter TargetName="RowGrid" Property="Background" Value="{DynamicResource SelectBrush}" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
         </ListBox>
-        <Grid x:Name="ScrollGrid" Grid.Row="2" Visibility="Collapsed">
+
+        <!-- 并排（Split）差异列表 -->
+        <ListBox x:Name="DiffList" Grid.Row="2" Visibility="Collapsed" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource TextBrush}"
+                 FontFamily="Cascadia Mono,Consolas" FontSize="12.5"
+                 ItemContainerStyle="{StaticResource DiffItem}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 ScrollViewer.ScrollChanged="DiffScrolled" PreviewMouseWheel="DiffMouseWheel"
+                 PreviewKeyDown="ListKeyDown" ContextMenuOpening="DiffMenuOpening"
+                 VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
+                 SelectionMode="Extended">
+            <ListBox.ContextMenu>
+                <ContextMenu>
+                    <MenuItem x:Name="SplitCopySelectedItem" Header="复制选中行" Click="CopySelectedSplit" />
+                    <Separator />
+                    <MenuItem x:Name="CopyBeforeItem" Header="复制原文件" Click="CopyBefore" />
+                    <MenuItem x:Name="CopyAfterItem" Header="复制当前文件" Click="CopyAfter" />
+                </ContextMenu>
+            </ListBox.ContextMenu>
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="{x:Type models:SplitDiffRow}">
+                    <Grid x:Name="SplitGrid" MinHeight="22">
+                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="1" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                        <DockPanel x:Name="BeforeCell" Background="Transparent">
+                            <TextBlock Text="{Binding BeforeNumber}" Width="44" Padding="0,2,8,2" TextAlignment="Right" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" />
+                            <views:DiffLinePanel>
+                                <diff:DiffLineText x:Name="BeforeText" LineText="{Binding Before}" Segments="{Binding BeforeSegments}" HighlightBrushKey="DiffDelHighlightBrush" Padding="6,2,16,2" RenderTransform="{Binding BeforeShift, RelativeSource={RelativeSource AncestorType=views:DiffViewer}}" />
+                            </views:DiffLinePanel>
+                        </DockPanel>
+                        <Border Grid.Column="1" Background="{DynamicResource BorderBrush}" />
+                        <DockPanel x:Name="AfterCell" Grid.Column="2" Background="Transparent">
+                            <TextBlock Text="{Binding AfterNumber}" Width="44" Padding="0,2,8,2" TextAlignment="Right" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" />
+                            <views:DiffLinePanel>
+                                <diff:DiffLineText x:Name="AfterText" LineText="{Binding After}" Segments="{Binding AfterSegments}" HighlightBrushKey="DiffAddHighlightBrush" Padding="6,2,16,2" RenderTransform="{Binding AfterShift, RelativeSource={RelativeSource AncestorType=views:DiffViewer}}" />
+                            </views:DiffLinePanel>
+                        </DockPanel>
+                    </Grid>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Removed}" Value="True"><Setter TargetName="BeforeCell" Property="Background" Value="{DynamicResource DiffDelBrush}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Added}" Value="True"><Setter TargetName="AfterCell" Property="Background" Value="{DynamicResource DiffAddBrush}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding IsFold}" Value="True">
+                            <Setter TargetName="BeforeCell" Property="Background" Value="{DynamicResource DiffFoldBrush}" />
+                            <Setter TargetName="AfterCell" Property="Background" Value="{DynamicResource DiffFoldBrush}" />
+                            <Setter TargetName="BeforeText" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                            <Setter TargetName="AfterText" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                            <Setter TargetName="BeforeCell" Property="Background" Value="{DynamicResource SelectBrush}" />
+                            <Setter TargetName="AfterCell" Property="Background" Value="{DynamicResource SelectBrush}" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <Grid x:Name="ScrollGrid" Grid.Row="3" Visibility="Collapsed">
             <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="1" /><ColumnDefinition /></Grid.ColumnDefinitions>
-            <ScrollBar x:Name="BeforeScroll" Orientation="Horizontal" Margin="46,0,0,0" ValueChanged="BeforeScrolled" />
-            <ScrollBar x:Name="AfterScroll" Grid.Column="2" Orientation="Horizontal" Margin="46,0,0,0" ValueChanged="AfterScrolled" />
+            <ScrollBar x:Name="BeforeScroll" Orientation="Horizontal" Margin="44,0,0,0" ValueChanged="BeforeScrolled" />
+            <ScrollBar x:Name="AfterScroll" Grid.Column="2" Orientation="Horizontal" Margin="44,0,0,0" ValueChanged="AfterScrolled" />
         </Grid>
-        <TextBlock Grid.Row="1" Text="选择文件查看差异" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Comparison, ElementName=Viewer}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-        <TextBlock Grid.Row="3" Text="{Binding Comparison.Notice, ElementName=Viewer}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="16,8" />
+
+        <TextBlock Grid.Row="2" Text="选择文件查看差异" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Comparison, ElementName=Viewer}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <TextBlock Grid.Row="4" Text="{Binding Comparison.Notice, ElementName=Viewer}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="14,6">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Comparison.Notice, ElementName=Viewer}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Comparison.Notice, ElementName=Viewer}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
     </Grid>
 </UserControl>

@@ -1,6 +1,9 @@
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using GitManager.Services.Repositories;
+using GitManager.ViewModels;
 
 namespace GitManager.Views;
 
@@ -18,12 +21,23 @@ public partial class ReadmeView : UserControl
         IsVisibleChanged += (_, _) => Render();
     }
 
-    // 隐藏时不排版，切到说明页时才生成文档，避免切换仓库时做无用功。
     private void Render()
     {
         EmptyText.Visibility = Document is null && !IsLoading ? Visibility.Visible : Visibility.Collapsed;
+        OpenExternalButton.Visibility = Document is { IsRemote: false } ? Visibility.Visible : Visibility.Collapsed;
         if (!IsVisible || Equals(_rendered, Document)) return;
         _rendered = Document;
         DocumentViewer.Document = Document is null ? null : MarkdownDocument.Build(Document.Text);
+    }
+
+    private void OpenExternalClicked(object sender, RoutedEventArgs e)
+    {
+        if (Document is { IsRemote: false } doc && File.Exists(doc.Path))
+            Process.Start(new ProcessStartInfo(doc.Path) { UseShellExecute = true });
+    }
+
+    private void CloseClicked(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm) vm.IsShowingReadme = false;
     }
 }

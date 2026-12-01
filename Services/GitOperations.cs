@@ -30,13 +30,81 @@ public sealed partial class GitRepositoryService
         AppLog.Write("已保存本地提交：" + root);
     }
 
-    public async Task SwitchBranchAsync(string root, string branch, bool create = false)
+    public async Task SwitchBranchAsync(string root, string branch, bool create = false, bool stashChanges = false)
     {
         await EnsureNoOperationAsync(root);
-        if ((await ReadChangesAsync(root)).Count > 0) throw new InvalidOperationException("请先提交当前修改，再切换分支。");
+        var changes = await ReadChangesAsync(root);
+        if (changes.Count > 0)
+        {
+            if (!stashChanges) throw new InvalidOperationException("请先提交当前修改，再切换分支。");
+            if (changes.Any(file => file.IsConflict)) throw new InvalidOperationException("仓库存在冲突，请先解决冲突后再切换分支。");
+            await Runner.RunAsync(root, ["stash", "push", "--include-untracked", "--message", $"GitManager 切分支前自动暂存 {DateTime.Now:yyyy-MM-dd HH:mm:ss}"]);
+            AppLog.Write("切换分支前已自动暂存未提交修改：" + root);
+        }
         await Run(root, "check-ref-format", "--branch", branch);
         await Runner.RunAsync(root, create ? ["switch", "-c", branch] : ["switch", branch]);
         AppLog.Write("已切换分支：" + branch);
+    }
+
+    public async Task DiscardFileAsync(string root, ChangedFile file)
+    {
+        await EnsureNoOperationAsync(root);
+        if (file.IsConflict) throw new InvalidOperationException("冲突文件请在顶部冲突栏选择处理方式。");
+        if (RemoteRepositoryPath.IsRemote(root))
+        {
+            if (file.IsUntracked)
+                throw new InvalidOperationException("远端仓库暂不支持直接删除未跟踪文件，请在远端主机处理。");
+            string[] remotePaths = file.Paths.Distinct(StringComparer.Ordinal).ToArray();
+            await RunWithPathsAsync(root, ["restore", "--staged", "--worktree"], remotePaths);
+            AppLog.Write("已撤销远端文件改动：" + file.Path);
+            return;
+        }
+        if (file.IsUntracked)
+        {
+            string fullPath = Path.Combine(root, file.Path.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(fullPath))
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(fullPath, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            else if (Directory.Exists(fullPath))
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(fullPath, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            AppLog.Write("已将未跟踪文件移到回收站：" + file.Path);
+            return;
+        }
+        string[] paths = file.Paths.Distinct(StringComparer.Ordinal).ToArray();
+        // 如果是全新暂存的新增文件（HEAD 中不存在），先取消暂存再移入回收站。
+        var headCheck = await Runner.RunAsync(root, ["rev-parse", "--verify", "HEAD"], true);
+        bool hasHead = headCheck.ExitCode == 0;
+        if (file.IndexState == 'A' || !hasHead)
+        {
+            await RunWithPathsAsync(root, ["rm", "--cached", "-f", "--ignore-unmatch"], paths);
+            string fullPath = Path.Combine(root, file.Path.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(fullPath))
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(fullPath, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            AppLog.Write("已撤销新增文件并移到回收站：" + file.Path);
+            return;
+        }
+        await RunWithPathsAsync(root, ["restore", "--source=HEAD", "--staged", "--worktree"], paths);
+        if (file.OriginalPath is not null && !string.Equals(file.OriginalPath, file.Path, StringComparison.OrdinalIgnoreCase))
+        {
+            string renamedPath = Path.Combine(root, file.Path.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(renamedPath))
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(renamedPath, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+        }
+        AppLog.Write("已撤销文件改动：" + file.Path);
+    }
+
+    public async Task AddToGitIgnoreAsync(string root, string relativePath)
+    {
+        if (RemoteRepositoryPath.IsRemote(root))
+            throw new InvalidOperationException("远端仓库暂不支持直接修改 .gitignore。");
+        string normalized = relativePath.Replace('\\', '/').Trim();
+        if (normalized.Length == 0) return;
+        string ignoreFile = Path.Combine(root, ".gitignore");
+        string existing = File.Exists(ignoreFile) ? await File.ReadAllTextAsync(ignoreFile) : "";
+        var lines = existing.Replace("\r\n", "\n").Split('\n', StringSplitOptions.TrimEntries);
+        if (lines.Contains(normalized, StringComparer.Ordinal)) return;
+        string prefix = existing.Length > 0 && !existing.EndsWith('\n') ? Environment.NewLine : "";
+        await File.AppendAllTextAsync(ignoreFile, prefix + normalized + Environment.NewLine, new System.Text.UTF8Encoding(false));
+        AppLog.Write("已添加到忽略列表：" + normalized);
     }
 
     public async Task SaveIdentityAsync(string root, string name, string email)

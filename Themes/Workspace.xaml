@@ -24,6 +24,44 @@
     <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource WorkspaceButton}">
         <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" />
     </Style>
+    <Style x:Key="CompactButton" TargetType="Button" BasedOn="{StaticResource WorkspaceButton}">
+        <Setter Property="MinHeight" Value="28" /><Setter Property="MinWidth" Value="28" /><Setter Property="Padding" Value="9,0" /><Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style x:Key="CompactQuietButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+        <Setter Property="MinHeight" Value="28" /><Setter Property="MinWidth" Value="28" /><Setter Property="Padding" Value="7,0" /><Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style x:Key="CompactPrimaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+        <Setter Property="MinHeight" Value="30" /><Setter Property="MinWidth" Value="64" /><Setter Property="Padding" Value="12,0" /><Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style x:Key="TogglePillButton" TargetType="ToggleButton">
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BadgeBgBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="WorkspaceRow" TargetType="ListBoxItem">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -80,20 +118,22 @@
     </Style>
     <Style TargetType="TabItem">
         <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-        <Setter Property="Padding" Value="16,12" />
+        <Setter Property="Padding" Value="8,10" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
-            <Grid Background="Transparent">
+            <Grid Background="Transparent" Cursor="Hand">
                 <Border Background="{DynamicResource RowHoverBrush}" CornerRadius="4,4,0,0" IsHitTestVisible="False" motion:InteractionMotion.IsActive="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
-                <Border BorderThickness="0,0,0,2" x:Name="Tab" Padding="{TemplateBinding Padding}" Background="Transparent"><ContentPresenter ContentSource="Header" /></Border>
+                <Border BorderThickness="0,0,0,2" x:Name="Tab" Padding="{TemplateBinding Padding}" Background="Transparent"><ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
                 <Border x:Name="Indicator" Background="{DynamicResource AccentBrush}" Height="2" VerticalAlignment="Bottom" Visibility="Collapsed" IsHitTestVisible="False" motion:InteractionMotion.IsIndicatorActive="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}}" />
             </Grid>
-            <ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter TargetName="Indicator" Property="Visibility" Value="Visible" /></Trigger></ControlTemplate.Triggers>
+            <ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="FontWeight" Value="SemiBold" /><Setter TargetName="Indicator" Property="Visibility" Value="Visible" /></Trigger></ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="TabControl">
         <Setter Property="Background" Value="{DynamicResource CardBrush}" />
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl">
-            <Border Background="{TemplateBinding Background}"><DockPanel><Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"><TabPanel IsItemsHost="True" /></Border><ContentPresenter ContentSource="SelectedContent" TextElement.Foreground="{DynamicResource TextBrush}" /></DockPanel></Border>
+            <Border Background="{TemplateBinding Background}"><DockPanel><Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="4,0"><UniformGrid Rows="1" IsItemsHost="True" /></Border><ContentPresenter ContentSource="SelectedContent" TextElement.Foreground="{DynamicResource TextBrush}" /></DockPanel></Border>
         </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="DiffItem" TargetType="ListBoxItem">

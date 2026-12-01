@@ -12,7 +12,7 @@ public sealed partial class MainViewModel
     public ObservableCollection<HistoryFile> VersionFiles { get; } = new BatchObservableCollection<HistoryFile>();
     public VersionChoice? ComparisonBefore { get => _comparisonBefore; set => Set(ref _comparisonBefore, value); }
     public VersionChoice? ComparisonAfter { get => _comparisonAfter; set => Set(ref _comparisonAfter, value); }
-    public HistoryFile? SelectedVersionFile { get => _selectedVersionFile; set => Set(ref _selectedVersionFile, value); }
+    public HistoryFile? SelectedVersionFile { get => _selectedVersionFile; set { if (Set(ref _selectedVersionFile, value)) Notify(nameof(CurrentPreviewPath)); } }
     public string VersionComparisonState => ComparisonBefore is null || ComparisonAfter is null ? "选择两个版本" : VersionFiles.Count == 0 ? "版本内容一致" : $"{VersionFiles.Count} 个文件存在差异";
 
     private void UpdateVersionChoices(bool sameRepository)

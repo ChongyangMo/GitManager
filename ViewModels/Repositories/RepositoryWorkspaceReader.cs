@@ -30,10 +30,13 @@ public sealed partial class MainViewModel
         var after = selection.FollowHeads ? null : choices.FirstOrDefault(item => item == selection.After);
         before ??= choices.FirstOrDefault(item => item.Source == remoteSource) ?? choices.Where(item => item.Source == localSource).Skip(1).FirstOrDefault() ?? choices.FirstOrDefault();
         after ??= choices.FirstOrDefault(item => item.Source == localSource);
-        var versionFiles = selection.Tab == VersionTab && before is not null && after is not null
+        int effectiveTab = selection.AutoSelectTab
+            ? (snapshot.Changes.Count > 0 ? ChangesTab : HistoryTab)
+            : selection.Tab;
+        var versionFiles = effectiveTab == VersionTab && before is not null && after is not null
             ? await Git.ReadVersionDifferencesAsync(root, before.Commit.Hash, after.Commit.Hash) : [];
         var versionFile = versionFiles.FirstOrDefault(item => item.Path == selection.VersionFile) ?? versionFiles.FirstOrDefault();
-        FileComparison? comparison = selection.Tab switch
+        FileComparison? comparison = effectiveTab switch
         {
             ChangesTab => change is null ? null : await Git.CompareWorkingAsync(root, change, snapshot.HasHead),
             HistoryTab => commit is null || historyFile is null ? null : await Git.CompareHistoryAsync(root, commit, historyFile),
@@ -45,6 +48,7 @@ public sealed partial class MainViewModel
         };
         selection = selection with
         {
+            Tab = effectiveTab,
             Change = change?.Path, Commit = commit?.Hash, HistoryFile = historyFile?.Path,
             RemoteBranch = versions.Target, RemoteCommit = remoteCommit?.Hash, RemoteFile = remoteFile?.Path,
             Before = before, After = after, VersionFile = versionFile?.Path, LocalBranch = snapshot.Branch

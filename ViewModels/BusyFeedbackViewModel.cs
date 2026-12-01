@@ -11,6 +11,7 @@ public sealed partial class MainViewModel
     private bool IsLocked => _busy;
     public bool IsBusyFeedbackDeferred => IsLocked && !_busyFeedbackVisible;
     public bool IsBusyProgressVisible => _busy && _busyFeedbackVisible || _autoUploadWriteRoot is not null;
+    public bool IsStatusModalVisible => (_busy && _busyFeedbackVisible) || IsGeneratingCommitMessage;
 
     private void UpdateBusyFeedback()
     {
@@ -42,6 +43,6 @@ public sealed partial class MainViewModel
 
     private void NotifyBusyFeedback()
     {
-        Notify(nameof(IsBusyFeedbackDeferred)); Notify(nameof(IsBusyProgressVisible));
+        Notify(nameof(IsBusyFeedbackDeferred)); Notify(nameof(IsBusyProgressVisible)); Notify(nameof(IsStatusModalVisible));
     }
 }

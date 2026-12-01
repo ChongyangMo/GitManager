@@ -5,53 +5,160 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using GitManager.Models;
+using GitManager.Services.Diff;
 
 namespace GitManager.Views;
 
 public partial class DiffViewer : UserControl
 {
-    private const double RowHeight = 21, NumberWidth = 46, TextPadding = 22;
-    public static readonly DependencyProperty RowsProperty = DependencyProperty.Register(nameof(Rows), typeof(List<DiffRow>), typeof(DiffViewer), new PropertyMetadata(null, RowsChanged));
-    public static readonly DependencyProperty ComparisonProperty = DependencyProperty.Register(nameof(Comparison), typeof(FileComparison), typeof(DiffViewer));
+    private const double RowHeight = 22, NumberWidth = 44, TextPadding = 22;
+
+    public static readonly DependencyProperty RowsProperty = DependencyProperty.Register(
+        nameof(Rows), typeof(List<DiffRow>), typeof(DiffViewer), new PropertyMetadata(null, ContentPropertyChanged));
+    public static readonly DependencyProperty ComparisonProperty = DependencyProperty.Register(
+        nameof(Comparison), typeof(FileComparison), typeof(DiffViewer));
+    public static readonly DependencyProperty FilePathProperty = DependencyProperty.Register(
+        nameof(FilePath), typeof(string), typeof(DiffViewer), new PropertyMetadata(""));
+    public static readonly DependencyProperty IsUnifiedProperty = DependencyProperty.Register(
+        nameof(IsUnified), typeof(bool), typeof(DiffViewer), new PropertyMetadata(true, ContentPropertyChanged));
+    public static readonly DependencyProperty ChangesOnlyProperty = DependencyProperty.Register(
+        nameof(ChangesOnly), typeof(bool), typeof(DiffViewer), new PropertyMetadata(false, ContentPropertyChanged));
+    public static readonly DependencyProperty IsExpandedProperty = DependencyProperty.Register(
+        nameof(IsExpanded), typeof(bool), typeof(DiffViewer), new PropertyMetadata(false));
+
     public List<DiffRow>? Rows { get => (List<DiffRow>?)GetValue(RowsProperty); set => SetValue(RowsProperty, value); }
     public FileComparison? Comparison { get => (FileComparison?)GetValue(ComparisonProperty); set => SetValue(ComparisonProperty, value); }
+    public string FilePath { get => (string)GetValue(FilePathProperty); set => SetValue(FilePathProperty, value); }
+    public bool IsUnified { get => (bool)GetValue(IsUnifiedProperty); set => SetValue(IsUnifiedProperty, value); }
+    public bool ChangesOnly { get => (bool)GetValue(ChangesOnlyProperty); set => SetValue(ChangesOnlyProperty, value); }
+    public bool IsExpanded { get => (bool)GetValue(IsExpandedProperty); set => SetValue(IsExpandedProperty, value); }
+
     public TranslateTransform BeforeShift { get; } = new();
     public TranslateTransform AfterShift { get; } = new();
     private readonly List<int> _changes = [];
     private int _changeIndex;
     private double _beforeWidth, _afterWidth;
+
     public DiffViewer() => InitializeComponent();
-    private static void RowsChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
+
+    private static void ContentPropertyChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
+        => ((DiffViewer)sender).RebuildView(scrollToFirst: e.Property == RowsProperty);
+
+    private void RebuildView(bool scrollToFirst)
     {
-        var viewer = (DiffViewer)sender;
-        viewer._changes.Clear();
-        bool wasChange = false;
-        var rows = e.NewValue as List<DiffRow> ?? [];
-        for (int i = 0; i < rows.Count; i++)
+        var rows = Rows ?? [];
+        var (added, removed) = InlineDiffBuilder.CountChanges(rows);
+        AddedStats.Text = "+" + added;
+        AddedStats.Visibility = added > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RemovedStats.Text = "-" + removed;
+        RemovedStats.Visibility = removed > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        ModeToggle.Content = IsUnified ? "单栏" : "并排";
+        UnifiedList.Visibility = IsUnified ? Visibility.Visible : Visibility.Collapsed;
+        DiffList.Visibility = IsUnified ? Visibility.Collapsed : Visibility.Visible;
+        SplitHeaderBar.Visibility = !IsUnified && Comparison is not null ? Visibility.Visible : Visibility.Collapsed;
+
+        _changes.Clear();
+        if (IsUnified)
         {
-            bool isChange = rows[i].Added || rows[i].Removed;
-            if (isChange && !wasChange) viewer._changes.Add(i);
-            wasChange = isChange;
+            var unified = InlineDiffBuilder.BuildUnified(rows, ChangesOnly);
+            UnifiedList.ItemsSource = unified;
+            DiffList.ItemsSource = null;
+            ScrollGrid.Visibility = Visibility.Collapsed;
+            bool wasChange = false;
+            for (int i = 0; i < unified.Count; i++)
+            {
+                bool isChange = unified[i].Kind is UnifiedRowKind.Added or UnifiedRowKind.Removed;
+                if (isChange && !wasChange) _changes.Add(i);
+                wasChange = isChange;
+            }
         }
-        viewer._beforeWidth = viewer.MeasureWidest(rows.Select(row => row.Before));
-        viewer._afterWidth = viewer.MeasureWidest(rows.Select(row => row.After));
-        viewer.UpdateHorizontalRange();
-        viewer._changeIndex = 0;
-        viewer.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(viewer.ScrollToChange));
+        else
+        {
+            var split = InlineDiffBuilder.BuildSplit(rows, ChangesOnly);
+            DiffList.ItemsSource = split;
+            UnifiedList.ItemsSource = null;
+            bool wasChange = false;
+            for (int i = 0; i < split.Count; i++)
+            {
+                bool isChange = split[i].Added || split[i].Removed;
+                if (isChange && !wasChange) _changes.Add(i);
+                wasChange = isChange;
+            }
+            _beforeWidth = MeasureWidest(split.Select(row => row.Before));
+            _afterWidth = MeasureWidest(split.Select(row => row.After));
+            UpdateHorizontalRange();
+        }
+
+        _changeIndex = 0;
+        if (scrollToFirst)
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(ScrollToChange));
     }
+
     private void ScrollToChange()
     {
         int row = _changes.Count == 0 ? 0 : Math.Max(0, _changes[_changeIndex] - 4);
-        FindScrollViewer(DiffList)?.ScrollToVerticalOffset(row * RowHeight);
+        var activeList = IsUnified ? UnifiedList : DiffList;
+        FindScrollViewer(activeList)?.ScrollToVerticalOffset(row * RowHeight);
     }
-    private void PreviousChange(object sender, RoutedEventArgs e) { if (_changes.Count > 0) { _changeIndex = (_changeIndex + _changes.Count - 1) % _changes.Count; ScrollToChange(); } }
-    private void NextChange(object sender, RoutedEventArgs e) { if (_changes.Count > 0) { _changeIndex = (_changeIndex + 1) % _changes.Count; ScrollToChange(); } }
-    private void DiffScrolled(object sender, ScrollChangedEventArgs e) { if (e.ViewportWidthChange != 0) UpdateHorizontalRange(); }
 
-    // 横向范围按全部行的最长文本计算，不随虚拟化的可见行变化而跳动。
+    private void PreviousChange(object sender, RoutedEventArgs e)
+    {
+        if (_changes.Count == 0) return;
+        _changeIndex = (_changeIndex + _changes.Count - 1) % _changes.Count;
+        ScrollToChange();
+    }
+
+    private void NextChange(object sender, RoutedEventArgs e)
+    {
+        if (_changes.Count == 0) return;
+        _changeIndex = (_changeIndex + 1) % _changes.Count;
+        ScrollToChange();
+    }
+
+    private void UnifiedRowDoubleClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (UnifiedList.SelectedItem is UnifiedDiffRow { Kind: UnifiedRowKind.Fold })
+            ChangesOnly = false;
+    }
+
+    private void ListKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            if (IsUnified) CopySelectedUnified(sender, e);
+            else CopySelectedSplit(sender, e);
+            e.Handled = true;
+        }
+    }
+
+    private void UnifiedMenuOpening(object sender, ContextMenuEventArgs e)
+        => UnifiedCopySelectedItem.IsEnabled = UnifiedList.SelectedItems.Count > 0;
+
+    private void CopySelectedUnified(object sender, RoutedEventArgs e)
+    {
+        if (UnifiedList.ItemsSource is not IList<UnifiedDiffRow> all || UnifiedList.SelectedItems.Count == 0) return;
+        var selectedSet = UnifiedList.SelectedItems.OfType<UnifiedDiffRow>().ToHashSet();
+        var lines = all.Where(row => selectedSet.Contains(row) && row.Kind != UnifiedRowKind.Fold).Select(row => row.Text);
+        string text = string.Join(Environment.NewLine, lines);
+        if (text.Length > 0) Clipboard.SetText(text);
+    }
+
+    private void CopySelectedSplit(object sender, RoutedEventArgs e)
+    {
+        if (DiffList.ItemsSource is not IList<SplitDiffRow> all || DiffList.SelectedItems.Count == 0) return;
+        bool before = IsOverBefore(Mouse.PrimaryDevice);
+        var selectedSet = DiffList.SelectedItems.OfType<SplitDiffRow>().ToHashSet();
+        var lines = all.Where(row => selectedSet.Contains(row) && !row.IsFold)
+            .Select(row => before ? row.Before : row.After);
+        string text = string.Join(Environment.NewLine, lines);
+        if (text.Length > 0) Clipboard.SetText(text);
+    }
+
+    private void DiffScrolled(object sender, ScrollChangedEventArgs e) { if (!IsUnified && e.ViewportWidthChange != 0) UpdateHorizontalRange(); }
+
     private double MeasureWidest(IEnumerable<string> lines)
     {
-        // 先按字符宽度粗选最长的若干行，再精确排版测量，避免逐行测量大文件。
         var candidates = lines.Where(line => line.Length > 0).OrderByDescending(EstimateWidth).Take(24).ToList();
         if (candidates.Count == 0) return 0;
         var typeface = new Typeface(DiffList.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
@@ -60,23 +167,25 @@ public partial class DiffViewer : UserControl
         return candidates.Max(line => new FormattedText(line, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, DiffList.FontSize,
             Brushes.Black, null, mode, pixelsPerDip).WidthIncludingTrailingWhitespace) + TextPadding;
     }
+
     private static int EstimateWidth(string line)
     {
         int width = 0;
         foreach (char c in line) width += c == '\t' ? 8 : c >= 0x1100 ? 2 : 1;
         return width;
     }
+
     private void UpdateHorizontalRange()
     {
-        if (FindScrollViewer(DiffList) is not { } scroll) return;
+        if (IsUnified || FindScrollViewer(DiffList) is not { } scroll) return;
         double viewport = scroll.ViewportWidth > 0 ? scroll.ViewportWidth : DiffList.ActualWidth;
-        // 表头和横向滚动条让出纵向滚动条的宽度，使左右分栏与内容对齐。
         var gutter = new Thickness(0, 0, Math.Max(0, DiffList.ActualWidth - viewport), 0);
         HeaderGrid.Margin = ScrollGrid.Margin = gutter;
         double textWidth = Math.Max(0, (viewport - 1) / 2 - NumberWidth);
         bool before = ConfigureScroll(BeforeScroll, _beforeWidth, textWidth), after = ConfigureScroll(AfterScroll, _afterWidth, textWidth);
         ScrollGrid.Visibility = before || after ? Visibility.Visible : Visibility.Collapsed;
     }
+
     private static bool ConfigureScroll(ScrollBar bar, double content, double viewport)
     {
         bar.ViewportSize = viewport;
@@ -87,9 +196,11 @@ public partial class DiffViewer : UserControl
         bar.Visibility = needed ? Visibility.Visible : Visibility.Hidden;
         return needed;
     }
+
     private void BeforeScrolled(object sender, RoutedPropertyChangedEventArgs<double> e) => BeforeShift.X = -Math.Round(e.NewValue);
     private void AfterScrolled(object sender, RoutedPropertyChangedEventArgs<double> e) => AfterShift.X = -Math.Round(e.NewValue);
     private bool IsOverBefore(MouseDevice mouse) => mouse.GetPosition(DiffList).X < (FindScrollViewer(DiffList)?.ViewportWidth ?? DiffList.ActualWidth) / 2;
+
     private void DiffMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.Shift) return;
@@ -97,13 +208,15 @@ public partial class DiffViewer : UserControl
         bar.Value -= e.Delta / 120.0 * bar.SmallChange * 2;
         e.Handled = true;
     }
-    // 右键所在一侧决定复制原文件还是当前文件；键盘打开菜单时两项都显示。
+
     private void DiffMenuOpening(object sender, ContextMenuEventArgs e)
     {
+        SplitCopySelectedItem.IsEnabled = DiffList.SelectedItems.Count > 0;
         bool keyboard = e.CursorLeft < 0 && e.CursorTop < 0, before = !keyboard && IsOverBefore(Mouse.PrimaryDevice);
         CopyBeforeItem.Visibility = keyboard || before ? Visibility.Visible : Visibility.Collapsed;
         CopyAfterItem.Visibility = keyboard || !before ? Visibility.Visible : Visibility.Collapsed;
     }
+
     private static ScrollViewer? FindScrollViewer(DependencyObject element)
     {
         if (element is ScrollViewer viewer) return viewer;
@@ -111,6 +224,7 @@ public partial class DiffViewer : UserControl
             if (FindScrollViewer(VisualTreeHelper.GetChild(element, i)) is { } child) return child;
         return null;
     }
+
     private void CopyBefore(object sender, RoutedEventArgs e) { if (Comparison is not null) Clipboard.SetText(Comparison.Before); }
     private void CopyAfter(object sender, RoutedEventArgs e) { if (Comparison is not null) Clipboard.SetText(Comparison.After); }
 }

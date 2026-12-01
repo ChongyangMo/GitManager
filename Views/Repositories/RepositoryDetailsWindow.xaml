@@ -1,0 +1,81 @@
+<Window x:Class="GitManager.Views.Repositories.RepositoryDetailsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding Repository.Name}"
+        Width="480" SizeToContent="Height" MaxHeight="620" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" Style="{StaticResource WorkspaceWindow}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="22,18,22,22">
+            <!-- 顶部动作按钮组 -->
+            <WrapPanel Margin="0,0,0,16">
+                <Button Content="打开文件夹" Style="{StaticResource CompactButton}" Margin="0,0,8,6" Click="OpenFolderClicked" />
+                <Button Content="编辑远程" Style="{StaticResource CompactButton}" Margin="0,0,8,6" IsEnabled="{Binding CanWriteRepository}" Click="EditRemoteClicked" />
+                <Button Content="README" Style="{StaticResource CompactButton}" Margin="0,0,8,6" IsEnabled="{Binding HasReadme}" Click="ShowReadmeClicked" />
+                <Button Content="删除仓库" Style="{StaticResource DangerButton}" MinHeight="28" Padding="10,0" FontSize="12" Margin="0,0,0,6" Click="DeleteRepositoryClicked" />
+            </WrapPanel>
+
+            <!-- 远程地址列表 -->
+            <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,12">
+                <StackPanel>
+                    <ItemsControl ItemsSource="{Binding RemoteAddresses}" Visibility="{Binding HasRemoteAddresses, Converter={StaticResource BoolVisibility}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="Row" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,8,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" />
+                                        <TextBlock x:Name="UrlText" Text="{Binding Url}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        <TextBlock x:Name="UrlLink" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed">
+                                            <Hyperlink NavigateUri="{Binding WebUrl}" RequestNavigate="RemoteNavigate" Foreground="{DynamicResource AccentBrush}"><Run Text="{Binding Url, Mode=OneWay}" /></Hyperlink>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
+                                        <Setter TargetName="Row" Property="BorderThickness" Value="0" />
+                                        <Setter TargetName="Row" Property="Margin" Value="0" />
+                                        <Setter TargetName="Row" Property="Padding" Value="0" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding HasWebUrl}" Value="True">
+                                        <Setter TargetName="UrlText" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="UrlLink" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="未配置远程" Foreground="{DynamicResource MutedBrush}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasRemoteAddresses}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <DockPanel Margin="0,12,0,0" Visibility="{Binding IsGitHubRemote, Converter={StaticResource BoolVisibility}}">
+                        <Button DockPanel.Dock="Right" Content="{Binding GitHubVisibilityAction}" Style="{StaticResource CompactButton}" Click="GitHubVisibilityClicked" Visibility="{Binding CanChangeGitHubVisibility, Converter={StaticResource BoolVisibility}}" />
+                        <TextBlock Text="{Binding GitHubVisibilityText}" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 自动同步开关 -->
+            <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14,12">
+                <StackPanel>
+                    <CheckBox Content="{Binding AutoUploadDescription}" IsChecked="{Binding IsAutoUploadEnabled}" />
+                    <CheckBox Content="自动合并远程更新" IsChecked="{Binding IsAutoMergeEnabled}" Margin="0,10,0,0" />
+                    <TextBlock Text="{Binding AutoUploadStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AutoUploadStatus}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

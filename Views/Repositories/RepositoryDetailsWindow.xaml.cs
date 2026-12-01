@@ -1,0 +1,58 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Navigation;
+using GitManager.Services;
+using GitManager.ViewModels;
+
+namespace GitManager.Views.Repositories;
+
+public partial class RepositoryDetailsWindow : Window
+{
+    private readonly MainViewModel _viewModel;
+    private readonly Func<Task> _openFolder;
+    private readonly Func<Task> _editRemote;
+    private readonly Func<Task> _toggleVisibility;
+    private readonly Func<Task> _deleteRepository;
+
+    public RepositoryDetailsWindow(
+        MainViewModel viewModel,
+        Func<Task> openFolder,
+        Func<Task> editRemote,
+        Func<Task> toggleVisibility,
+        Func<Task> deleteRepository)
+    {
+        _viewModel = viewModel;
+        _openFolder = openFolder;
+        _editRemote = editRemote;
+        _toggleVisibility = toggleVisibility;
+        _deleteRepository = deleteRepository;
+        InitializeComponent();
+        DataContext = viewModel;
+        ThemeService.Attach(this, "PageBrush");
+    }
+
+    private async void OpenFolderClicked(object sender, RoutedEventArgs e) => await _openFolder();
+
+    private async void EditRemoteClicked(object sender, RoutedEventArgs e) => await _editRemote();
+
+    private void ShowReadmeClicked(object sender, RoutedEventArgs e)
+    {
+        _viewModel.IsShowingReadme = true;
+        Close();
+    }
+
+    private async void GitHubVisibilityClicked(object sender, RoutedEventArgs e) => await _toggleVisibility();
+
+    private async void DeleteRepositoryClicked(object sender, RoutedEventArgs e)
+    {
+        await _deleteRepository();
+        if (!_viewModel.HasRepository) Close();
+    }
+
+    private void RemoteNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        e.Handled = true;
+        if (e.Uri is { IsAbsoluteUri: true, Scheme: "http" or "https" } uri)
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+    }
+}

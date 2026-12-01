@@ -54,8 +54,8 @@ public sealed partial class LuxAiClient(LuxAiOptions options) : IDisposable
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         { throw new TimeoutException("集团 AI 总结等待超时，请重试。"); }
-        catch (HttpRequestException) { throw new InvalidOperationException("无法通过内网代理连接集团 AI，请检查 WindowsStream 内网连接。"); }
-        catch (JsonException) { throw new InvalidOperationException("集团 AI 返回格式无法识别，请检查平台接口。"); }
+        catch (HttpRequestException ex) { throw new InvalidOperationException("无法通过内网代理连接集团 AI，请检查 WindowsStream 内网连接。", ex); }
+        catch (JsonException ex) { throw new InvalidOperationException("集团 AI 返回格式无法识别，请检查平台接口。", ex); }
     }
 
     private async Task<AuthenticatedResponse> SendAuthenticatedAsync(HttpMethod method, string path, object data, LuxAiSession session, CancellationToken token)

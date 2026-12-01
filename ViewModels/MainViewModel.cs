@@ -24,10 +24,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private HistoryFile? _selectedHistoryFile;
     private FileComparison? _comparison;
     private List<DiffRow> _diffRows = [];
-    // 工作区标签页顺序，与 MainWindow.xaml 中 TabItem 的排列一致。
-    public const int ReadmeTab = 0, ChangesTab = 1, HistoryTab = 2, RemoteTab = 3, VersionTab = 4;
-    private int _activeTab;
-    public bool IsBusy { get => _busy; private set { Set(ref _busy, value); Notify(nameof(IsIdle)); Notify(nameof(CanOperate)); Notify(nameof(CanWriteRepository)); UpdateBusyFeedback(); } }
+    private bool _isShowingReadme, _isPreviewExpanded, _isSidebarExpanded = true;
+    private string _repositorySearchText = "";
+    // 工作区标签页顺序，与 MainWindow.xaml 中 TabItem 的排列一致；ReadmeTab 作为独立预览模式保留常量兼容。
+    public const int ChangesTab = 0, HistoryTab = 1, RemoteTab = 2, VersionTab = 3, ReadmeTab = 4;
+    private int _activeTab = ChangesTab;
+    public bool IsBusy { get => _busy; private set { Set(ref _busy, value); Notify(nameof(IsIdle)); Notify(nameof(CanOperate)); Notify(nameof(CanWriteRepository)); Notify(nameof(CanCommitAndPush)); UpdateBusyFeedback(); } }
     public bool IsIdle => !IsBusy;
     public bool HasRepository => Repository is not null;
     public bool CanOperate => HasRepository && IsIdle && !_workspaceLoading;
@@ -39,12 +41,64 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string UserName { get => _userName; private set => Set(ref _userName, value); }
     public string UserEmail { get => _userEmail; private set => Set(ref _userEmail, value); }
     public string CommitMessage { get => _commitMessage; set { if (Set(ref _commitMessage, value)) _commitMessageRevision++; } }
-    public ChangedFile? SelectedChange { get => _selectedChange; set { Set(ref _selectedChange, value); Notify(nameof(CanResolveSelected)); } }
-    public CommitInfo? SelectedCommit { get => _selectedCommit; set => Set(ref _selectedCommit, value); }
-    public HistoryFile? SelectedHistoryFile { get => _selectedHistoryFile; set => Set(ref _selectedHistoryFile, value); }
-    public int ActiveTab { get => _activeTab; set => Set(ref _activeTab, value); }
-    public string ChangesTitle => $"改动 {Changes.Count}";
-    public string HistoryTitle => $"本地 {History.Count}";
+    public ChangedFile? SelectedChange { get => _selectedChange; set { if (Set(ref _selectedChange, value)) { Notify(nameof(CanResolveSelected)); Notify(nameof(CurrentPreviewPath)); } } }
+    public CommitInfo? SelectedCommit { get => _selectedCommit; set { if (Set(ref _selectedCommit, value)) { Notify(nameof(SelectedCommitBody)); Notify(nameof(HasSelectedCommitBody)); } } }
+    public HistoryFile? SelectedHistoryFile { get => _selectedHistoryFile; set { if (Set(ref _selectedHistoryFile, value)) Notify(nameof(CurrentPreviewPath)); } }
+    public int ActiveTab
+    {
+        get => _activeTab;
+        set
+        {
+            if (value == ReadmeTab)
+            {
+                IsShowingReadme = true;
+                return;
+            }
+            int normalized = value is >= ChangesTab and <= VersionTab ? value : ChangesTab;
+            if (Set(ref _activeTab, normalized))
+            {
+                if (_isShowingReadme) IsShowingReadme = false;
+                Notify(nameof(CurrentPreviewPath));
+            }
+        }
+    }
+    public bool IsShowingReadme { get => _isShowingReadme; set => Set(ref _isShowingReadme, value); }
+    public bool IsPreviewExpanded { get => _isPreviewExpanded; set => Set(ref _isPreviewExpanded, value); }
+    public bool IsSidebarExpanded { get => _isSidebarExpanded; set => Set(ref _isSidebarExpanded, value); }
+    public string RepositorySearchText { get => _repositorySearchText; set => Set(ref _repositorySearchText, value ?? ""); }
+    public bool DiffUnifiedMode
+    {
+        get => Settings.Value.DiffUnifiedMode;
+        set
+        {
+            if (Settings.Value.DiffUnifiedMode == value) return;
+            Settings.Value.DiffUnifiedMode = value;
+            Settings.Save();
+            Notify();
+        }
+    }
+    public bool DiffChangesOnly
+    {
+        get => Settings.Value.DiffChangesOnly;
+        set
+        {
+            if (Settings.Value.DiffChangesOnly == value) return;
+            Settings.Value.DiffChangesOnly = value;
+            Settings.Save();
+            Notify();
+        }
+    }
+    public string ThemeToggleLabel => ThemeService.IsDark ? "浅色" : "深色";
+    public string CurrentPreviewPath => ActiveTab switch
+    {
+        ChangesTab => SelectedChange?.Path ?? "",
+        HistoryTab => SelectedHistoryFile?.Path ?? "",
+        RemoteTab => SelectedRemoteFile?.Path ?? "",
+        VersionTab => SelectedVersionFile?.Path ?? "",
+        _ => ""
+    };
+    public string ChangesTitle => Changes.Count > 0 ? $"改动 {Changes.Count}" : "改动";
+    public string HistoryTitle => History.Count > 0 ? $"本地 {History.Count}" : "本地";
     public List<DiffRow> DiffRows { get => _diffRows; private set => Set(ref _diffRows, value); }
     public FileComparison? Comparison
     {
@@ -58,6 +112,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var remoteSsh = new Services.Remote.RemoteSshRunner(() => Settings.Value.RemoteHosts ?? new(), _lifetimeCancellation.Token, () => Settings.Value.GitExecution);
         Git = new(new GitRunner(() => Settings.Value.GitExecutablePath, _lifetimeCancellation.Token, () => Settings.Value.GitExecution, remoteSsh), Settings.Value.GitHub, () => Settings.Value.ServiceCloud);
         Repositories.CollectionChanged += RepositoryBookmarksChanged;
+        ThemeService.Changed += ThemeServiceChanged;
         foreach (string path in settings.Value.Repositories.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var bookmark = new RepositoryBookmark(path);
@@ -65,6 +120,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Repositories.Add(bookmark);
         }
     }
+
+    private void ThemeServiceChanged() => Notify(nameof(ThemeToggleLabel));
 
     private void ApplyRemoteHostLabel(RepositoryBookmark bookmark)
     {
@@ -76,6 +133,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        ThemeService.Changed -= ThemeServiceChanged;
         CancelCommitSummary();
         InvalidateHistoryNavigation();
         _workspaceGeneration++;

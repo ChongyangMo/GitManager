@@ -12,9 +12,10 @@ public sealed partial class MainViewModel
         var snapshot = new RepositorySnapshot(Branch, Branches.ToList(), Changes.ToList(), History.ToList(), Remote, UserName, UserEmail, _hasHead);
         var content = new WorkspaceContent(snapshot, _versions, CaptureWorkspaceSelection(), HistoryFiles.ToList(),
             RemoteFiles.ToList(), VersionChoices.ToList(), VersionFiles.ToList(), Comparison, DiffRows, Readme);
-        StoreWorkspace(Root, new(content, CommitMessage, CheckedChangePaths()));
+        StoreWorkspace(Root, new(content, CommitMessage, UncheckedChangePaths()));
     }
 
+    private HashSet<string> UncheckedChangePaths() => Changes.Where(item => !item.Selected).Select(item => item.Path).ToHashSet(StringComparer.Ordinal);
     private HashSet<string> CheckedChangePaths() => Changes.Where(item => item.Selected).Select(item => item.Path).ToHashSet(StringComparer.Ordinal);
 
     private void StoreWorkspace(string root, WorkspaceView view)
@@ -45,7 +46,8 @@ public sealed partial class MainViewModel
         Replace(Changes, snapshot.Changes.Select(item => previousChanges.TryGetValue(item.Path, out var previous)
             && previous.OriginalPath == item.OriginalPath && previous.IndexState == item.IndexState
             && previous.WorktreeState == item.WorktreeState ? previous : item));
-        foreach (var file in Changes) file.Selected = view.CheckedPaths.Contains(file.Path);
+        foreach (var file in Changes) file.Selected = !view.UncheckedPaths.Contains(file.Path);
+        Repository?.UpdateUncommittedCount(Changes.Count);
         Replace(History, snapshot.History);
         SelectedChange = Changes.FirstOrDefault(item => item.Path == selection.Change);
         SelectedCommit = History.FirstOrDefault(item => item.Hash == selection.Commit);
@@ -72,6 +74,7 @@ public sealed partial class MainViewModel
             DiffRows = content.Rows;
         }
         Notify(nameof(ChangesTitle)); Notify(nameof(HistoryTitle)); Notify(nameof(VersionComparisonState));
+        Notify(nameof(CurrentPreviewPath));
         NotifyVersionState();
     }
 
@@ -82,7 +85,8 @@ public sealed partial class MainViewModel
         Changes.Clear(); History.Clear(); HistoryFiles.Clear(); Branches.Clear();
         SelectedChange = null; SelectedCommit = null; SelectedHistoryFile = null;
         ClearVersions(); Comparison = null; Readme = null;
-        ActiveTab = ReadmeTab;
-        Notify(nameof(ChangesTitle)); Notify(nameof(HistoryTitle));
+        IsShowingReadme = false;
+        ActiveTab = ChangesTab;
+        Notify(nameof(ChangesTitle)); Notify(nameof(HistoryTitle)); Notify(nameof(CurrentPreviewPath));
     }
 }

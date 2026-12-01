@@ -21,6 +21,14 @@
     <SolidColorBrush x:Key="DangerHoverBrush" Color="#FEF2F2" />
     <SolidColorBrush x:Key="SelectBrush" Color="#DBEAFE" />
     <SolidColorBrush x:Key="RowHoverBrush" Color="#F3F6FB" />
+    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#F7F9FC" />
+    <SolidColorBrush x:Key="BadgeBgBrush" Color="#EEF2FF" />
+    <SolidColorBrush x:Key="BadgeTextBrush" Color="#3730A3" />
+    <SolidColorBrush x:Key="DiffAddBrush" Color="#ECFDF3" />
+    <SolidColorBrush x:Key="DiffAddHighlightBrush" Color="#BBF7D0" />
+    <SolidColorBrush x:Key="DiffDelBrush" Color="#FEF2F2" />
+    <SolidColorBrush x:Key="DiffDelHighlightBrush" Color="#FECACA" />
+    <SolidColorBrush x:Key="DiffFoldBrush" Color="#F4F6FA" />
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#C9CED6" />
     <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#9CA3AF" />
 

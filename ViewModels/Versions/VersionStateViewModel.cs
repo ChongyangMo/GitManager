@@ -17,19 +17,67 @@ public sealed partial class MainViewModel
     public ObservableCollection<CommitInfo> RemoteHistory { get; } = [];
     public ObservableCollection<HistoryFile> RemoteFiles { get; } = new BatchObservableCollection<HistoryFile>();
     public RemoteBranch? SelectedRemoteBranch { get => _selectedRemoteBranch; set => Set(ref _selectedRemoteBranch, value); }
-    public CommitInfo? SelectedRemoteCommit { get => _selectedRemoteCommit; set => Set(ref _selectedRemoteCommit, value); }
-    public HistoryFile? SelectedRemoteFile { get => _selectedRemoteFile; set => Set(ref _selectedRemoteFile, value); }
+    public CommitInfo? SelectedRemoteCommit { get => _selectedRemoteCommit; set { if (Set(ref _selectedRemoteCommit, value)) { Notify(nameof(SelectedRemoteCommitBody)); Notify(nameof(HasSelectedRemoteCommitBody)); } } }
+    public HistoryFile? SelectedRemoteFile { get => _selectedRemoteFile; set { if (Set(ref _selectedRemoteFile, value)) Notify(nameof(CurrentPreviewPath)); } }
     public string RemoteSource => _versions?.SourceLabel ?? "远程";
     public string ActiveRemoteUrl => _versions?.RemoteUrl ?? Remote;
-    public string RemoteTitle => $"{RemoteSource} {RemoteHistory.Count}";
-    public string LocalVersionLabel => _versions?.LocalHead is { } head ? $"本地 {_versions.LocalBranch} · {head.ShortHash}" : "本地尚无提交";
+    public bool HasRemote => _versions?.HasRemote == true;
+    public string RemoteTitle => RemoteHistory.Count > 0 ? $"{RemoteSource} {RemoteHistory.Count}" : RemoteSource;
+    public string LocalVersionLabel => _versions?.LocalHead is { } head ? $"本地 {head.ShortHash}" : "尚无提交";
     public string LocalVersionDetail => _versions?.LocalHead?.Subject ?? "";
-    public string RemoteVersionHash => _versions?.RemoteHead?.ShortHash ?? (_versions?.HasRemote == true ? "未获取或分支不存在" : "未连接");
+    public string RemoteVersionHash => _versions?.RemoteHead?.ShortHash ?? (_versions?.HasRemote == true ? "未获取" : "未连接");
     public string RemoteVersionDetail => _versions?.RemoteHead?.Subject ?? "";
     public bool IsMerging => _versions?.IsMerging == true;
     public bool CanResolveSelected => CanWriteRepository && IsMerging && SelectedChange?.IsConflict == true;
     public bool CanMergeRemote => _versions?.Diverged == true && _versions.HasCommonHistory == true && !IsMerging;
-    public string CommitButtonLabel => IsMerging ? "完成合并" : "提交到本地";
+    public string CommitButtonLabel => IsMerging ? "完成合并" : "提交";
+    public bool CanCommitAndPush => CanWriteRepository && HasRemote && !IsMerging;
+    public string SelectedCommitBody => ExtractCommitBody(SelectedCommit);
+    public bool HasSelectedCommitBody => SelectedCommitBody.Length > 0;
+    public string SelectedRemoteCommitBody => ExtractCommitBody(SelectedRemoteCommit);
+    public bool HasSelectedRemoteCommitBody => SelectedRemoteCommitBody.Length > 0;
+    public string PrimarySyncOperation => _versions?.HasRemote != true ? "fetch"
+        : _versions.Ahead is > 0 && _versions.Behind is 0 or null ? "push"
+        : _versions.Behind is > 0 && _versions.Ahead is 0 or null ? "pull"
+        : "sync";
+    public string PrimarySyncLabel => _versions?.HasRemote != true ? "同步"
+        : _versions.Ahead is > 0 && _versions.Behind is 0 or null ? $"推送 ↑{_versions.Ahead}"
+        : _versions.Behind is > 0 && _versions.Ahead is 0 or null ? $"拉取 ↓{_versions.Behind}"
+        : _versions.Ahead is > 0 && _versions.Behind is > 0 ? $"同步 ↑{_versions.Ahead} ↓{_versions.Behind}"
+        : "同步";
+    public string SyncBadgeText => IsMerging ? $"冲突 {Changes.Count(file => file.IsConflict)}"
+        : _versions?.HasRemote != true ? "仅本地"
+        : _backgroundFetchKey == FetchKey ? "检查中"
+        : _fetchErrors.ContainsKey(FetchKey) ? "离线缓存"
+        : _versions.LocalHead is null ? "尚无提交"
+        : _versions.RemoteHead is null ? "远程未建"
+        : _versions.HasCommonHistory == false ? "无共同历史"
+        : _versions.Ahead == 0 && _versions.Behind == 0 ? "已同步"
+        : _versions.Ahead > 0 && _versions.Behind > 0 ? $"↑{_versions.Ahead} ↓{_versions.Behind}"
+        : _versions.Ahead > 0 ? $"↑{_versions.Ahead}"
+        : $"↓{_versions.Behind}";
+    public string SyncBadgeDetail
+    {
+        get
+        {
+            List<string> parts = [];
+            if (_versions?.LocalHead is { } local) parts.Add($"本地 {Branch} · {local.ShortHash}");
+            if (_versions?.Target is { } target) parts.Add($"远程 {target.Display}" + (_versions.RemoteHead is { } remote ? $" · {remote.ShortHash}" : ""));
+            parts.Add(SyncStateText);
+            parts.Add(FetchStateText);
+            if (FetchError.Length > 0) parts.Add(FetchError);
+            return string.Join("\n", parts);
+        }
+    }
+    private static string ExtractCommitBody(CommitInfo? commit)
+    {
+        if (commit is null) return "";
+        string full = commit.FullMessage.Trim();
+        string subject = commit.Subject.Trim();
+        if (full.Length <= subject.Length) return "";
+        string rest = full.StartsWith(subject, StringComparison.Ordinal) ? full[subject.Length..].Trim() : full;
+        return rest;
+    }
     private string FetchKey => Root + "\0" + _versions?.RemoteName + "\0" + _versions?.RemoteUrl;
     public string FetchStateText => !HasRepository || _versions?.HasRemote != true ? "尚未设置远程仓库"
         : _backgroundFetchKey == FetchKey ? "正在后台获取远程版本"
@@ -67,7 +115,15 @@ public sealed partial class MainViewModel
             UpdateRepositoryPushIndicator(versionRoot, _versions.HasRemote ? _versions.Ahead : null);
         Notify(nameof(ActiveRemoteUrl)); Notify(nameof(RemoteAddresses)); Notify(nameof(HasRemoteAddresses));
         UpdateGitHubVisibility();
-        foreach (string name in new[] { nameof(RemoteSource), nameof(RemoteTitle), nameof(LocalVersionLabel), nameof(LocalVersionDetail), nameof(RemoteVersionHash), nameof(RemoteVersionDetail), nameof(IsMerging), nameof(CanResolveSelected), nameof(CanMergeRemote), nameof(CommitButtonLabel), nameof(FetchStateText), nameof(FetchError), nameof(SyncStateText) }) Notify(name);
+        foreach (string name in new[]
+        {
+            nameof(HasRemote), nameof(RemoteSource), nameof(RemoteTitle), nameof(LocalVersionLabel), nameof(LocalVersionDetail),
+            nameof(RemoteVersionHash), nameof(RemoteVersionDetail), nameof(IsMerging), nameof(CanResolveSelected),
+            nameof(CanMergeRemote), nameof(CommitButtonLabel), nameof(CanCommitAndPush), nameof(PrimarySyncOperation),
+            nameof(PrimarySyncLabel), nameof(SyncBadgeText), nameof(SyncBadgeDetail), nameof(FetchStateText),
+            nameof(FetchError), nameof(SyncStateText), nameof(SelectedCommitBody), nameof(HasSelectedCommitBody),
+            nameof(SelectedRemoteCommitBody), nameof(HasSelectedRemoteCommitBody)
+        }) Notify(name);
     }
 
     private void ClearVersions()

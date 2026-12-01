@@ -66,6 +66,44 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style x:Key="ModalProgressBar" TargetType="ProgressBar">
+        <Setter Property="Height" Value="4" />
+        <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Border x:Name="PART_Track" CornerRadius="2" Background="{TemplateBinding Background}" ClipToBounds="True">
+                        <Grid x:Name="PART_Indicator" HorizontalAlignment="Left">
+                            <Border x:Name="Animation" CornerRadius="2" Background="{TemplateBinding Foreground}" Width="88" HorizontalAlignment="Left" RenderTransformOrigin="0.5,0.5">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="SlideTransform" X="-88" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsIndeterminate" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard x:Name="IndeterminateStoryboard">
+                                    <Storyboard RepeatBehavior="Forever">
+                                        <DoubleAnimation Storyboard.TargetName="SlideTransform" Storyboard.TargetProperty="X" From="-88" To="260" Duration="0:0:1.25">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseInOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <StopStoryboard BeginStoryboardName="IndeterminateStoryboard" />
+                            </Trigger.ExitActions>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 
     <!-- 按钮：默认（次要）、主要、危险 -->
     <Style x:Key="ButtonBase" TargetType="Button">
@@ -161,9 +199,9 @@
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="5">
                         <Grid>
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="6,0" VerticalAlignment="Center" Focusable="False"
-                                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
-                            <TextBlock x:Name="Placeholder" Margin="8,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="6,0" Padding="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"
+                                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Auto" />
+                            <TextBlock x:Name="Placeholder" Margin="8,0" Padding="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" IsHitTestVisible="False"
                                        Foreground="{DynamicResource MutedBrush}" Visibility="Collapsed"
                                        Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
                         </Grid>

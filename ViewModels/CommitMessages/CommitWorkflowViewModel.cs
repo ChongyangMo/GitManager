@@ -5,42 +5,74 @@ namespace GitManager.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    public Task CommitAsync()
+    public Task CommitAsync(bool pushAfter = false)
     {
         if (!CanWriteRepository || _disposed) return Task.CompletedTask;
         CancelCommitSummary();
-        return ExecuteAsync("正在保存本地版本", async () =>
+        string actionTitle = pushAfter ? "正在提交并推送" : "正在提交到本地";
+        return ExecuteAsync(actionTitle, async () =>
         {
             SetSummaryCost(null);
-            if (IsMerging) await Git.FinishMergeAsync(Root, CommitMessage, _versions?.RemoteName);
+            if (IsMerging)
+            {
+                await Git.FinishMergeAsync(Root, CommitMessage, _versions?.RemoteName);
+            }
             else
             {
-                var files = (await Git.ReadChangesAsync(Root)).ToArray();
-                Replace(Changes, files);
-                SelectedChange = files.FirstOrDefault(file => file.Path == SelectedChange?.Path) ?? files.FirstOrDefault();
+                var checkedPaths = CheckedChangePaths();
+                var latestFiles = (await Git.ReadChangesAsync(Root)).ToArray();
+                Replace(Changes, latestFiles);
+                foreach (var file in Changes) file.Selected = checkedPaths.Contains(file.Path);
+                SelectedChange = Changes.FirstOrDefault(file => file.Path == SelectedChange?.Path) ?? Changes.FirstOrDefault();
                 Notify(nameof(ChangesTitle));
-                foreach (var file in files) file.Selected = true;
-                if (files.Length == 0)
+                Repository?.UpdateUncommittedCount(Changes.Count);
+
+                if (latestFiles.Length == 0)
                 {
                     Status = "没有未提交改动";
                     return;
                 }
 
-                Status = "正在总结全部改动";
-                var result = await new CommitMessageGenerator(Git, Settings).GenerateAsync(Root, files, _lifetimeCancellation.Token);
-                SetSummaryCost(result.Cost);
-                var current = await Git.ReadChangesAsync(Root);
-                if (!current.Select(file => file.Path).ToHashSet(StringComparer.Ordinal).SetEquals(files.Select(file => file.Path)))
-                    throw new InvalidOperationException("改动已变化，请重新提交。");
+                var selected = Changes.Where(file => file.Selected).ToArray();
+                if (selected.Length == 0)
+                    throw new InvalidOperationException("请至少勾选一个要提交的文件。");
 
-                CommitMessage = result.Message;
-                AppLog.Write($"已全选并通过{result.Source}总结 {files.Length} 个文件，准备提交");
-                Status = "正在保存本地版本";
-                await Git.CommitAsync(Root, files, result.Message, _versions?.RemoteName);
+                string message = CommitMessage.Trim();
+                if (message.Length == 0)
+                {
+                    Status = "正在生成提交说明";
+                    var result = await new CommitMessageGenerator(Git, Settings).GenerateForCommitAsync(Root, selected, _lifetimeCancellation.Token);
+                    SetSummaryCost(result.Cost);
+                    var currentPaths = (await Git.ReadChangesAsync(Root)).Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+                    if (selected.Any(file => !currentPaths.Contains(file.Path)))
+                        throw new InvalidOperationException("勾选文件的状态已变化，请重新提交。");
+                    message = result.Message.Trim();
+                    CommitMessage = message;
+                    AppLog.Write($"已通过{result.Source}总结 {selected.Length} 个勾选文件，准备提交");
+                }
+                else
+                {
+                    AppLog.Write($"使用手动提交说明提交 {selected.Length} 个勾选文件");
+                }
+
+                Status = "正在提交到本地";
+                await Git.CommitAsync(Root, selected, message, _versions?.RemoteName);
             }
+
             CommitMessage = "";
+            if (pushAfter && _versions?.HasRemote == true)
+            {
+                Status = "正在推送到远程";
+                await FetchRemoteCoreAsync(tolerateFailure: false, createMissing: true);
+                var outcome = await Git.SynchronizeVersionsAsync(Root, SelectedRemoteBranch, "sync", fetch: false);
+                if (outcome.HasConflicts) ActiveTab = ChangesTab;
+                await RefreshCoreAsync();
+                Status = outcome.Message;
+                return;
+            }
+
             await RefreshCoreAsync();
-            Status = "已保存到本地";
+            Status = "已提交到本地";
         });
     }
 }
