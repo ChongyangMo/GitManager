@@ -8,9 +8,16 @@ public sealed class RepositoryDiscovery(GitRepositoryService git)
 {
     private static readonly HashSet<string> SkippedNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".git", ".svn", ".hg", ".vs", ".idea", "node_modules", "bin", "obj", "publish", "artifacts",
-        "target", "dist", "build", ".venv", "venv", "__pycache__", ".cache", "packages"
+        ".git", ".svn", ".hg", ".vs", ".idea", ".sdk", ".pio", ".platformio", ".venv", "venv",
+        "__pycache__", ".cache", "node_modules", "managed_components", "bin", "obj", "publish",
+        "artifacts", "target", "dist", "build", "packages", "vendor"
     };
+
+    // 跳过隐藏目录（如 .sdk / .pio，但保留 .claude 工作树目录）以及常见依赖和构建产物目录。
+    private static bool ShouldSkipDirectory(string name)
+        => string.IsNullOrEmpty(name)
+        || SkippedNames.Contains(name)
+        || (name[0] == '.' && !string.Equals(name, ".claude", StringComparison.OrdinalIgnoreCase));
 
     public static string Normalize(string path) => Remote.RemoteRepositoryPath.Normalize(path);
 
@@ -90,7 +97,7 @@ public sealed class RepositoryDiscovery(GitRepositoryService git)
                     }))
                     {
                         if (budget.IsCancellationRequested || visited.Count >= maxDirectories) { incomplete = true; break; }
-                        if (!SkippedNames.Contains(Path.GetFileName(child)) && visited.Add(child)) queue.Enqueue((child, entry.Depth + 1));
+                        if (!ShouldSkipDirectory(Path.GetFileName(child)) && visited.Add(child)) queue.Enqueue((child, entry.Depth + 1));
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Write("跳过无法访问的扫描目录：" + entry.Path, ex); }
