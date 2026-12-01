@@ -62,6 +62,8 @@ internal static partial class Program
         Check(existingVersions.LocalBranch == existingSnap.Branch, "读取 Mac 真实仓库版本信息");
         await git.FetchVersionsAsync(existingMacRepo, existingVersions.RemoteName);
         Check(true, "经 SSH 反向隧道代理成功 fetch Mac 真实 GitHub 仓库");
+        var dryPush = await runner.RunAsync(existingMacRepo, ["push", "--dry-run", existingVersions.RemoteName, "HEAD:refs/heads/" + existingVersions.LocalBranch], allowFailure: true);
+        Check(dryPush.ExitCode == 0, "经本机凭据透传成功验证 Mac 仓库 push --dry-run 到 GitHub：" + dryPush.Error.Trim());
         var ghAddress = Services.GitHub.GitHubRepositoryAddress.Parse(existingVersions.RemoteUrl);
         Check(ghAddress is not null, "解析 Mac 仓库 GitHub 地址");
         var visibility = await git.ReadGitHubVisibilityAsync(existingMacRepo, ghAddress!);

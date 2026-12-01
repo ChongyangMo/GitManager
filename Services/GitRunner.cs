@@ -7,9 +7,22 @@ using GitManager.Services.Remote;
 
 namespace GitManager.Services;
 
-public sealed class GitRunner(Func<string> executable, CancellationToken lifetime = default, Func<GitExecutionOptions>? executionOptions = null, RemoteSshRunner? remote = null)
+public sealed class GitRunner
 {
-    public RemoteSshRunner? Remote { get; } = remote;
+    private readonly Func<string> _executable;
+    private readonly CancellationToken _lifetime;
+    private readonly Func<GitExecutionOptions>? _executionOptions;
+    public RemoteSshRunner? Remote { get; }
+
+    public GitRunner(Func<string> executable, CancellationToken lifetime = default, Func<GitExecutionOptions>? executionOptions = null, RemoteSshRunner? remote = null)
+    {
+        _executable = executable;
+        _lifetime = lifetime;
+        _executionOptions = executionOptions;
+        Remote = remote;
+        if (remote is not null)
+            remote.LocalHttpAuthResolver = (url, token) => RemoteGitCredentials.TryResolveAsync(this, url, token);
+    }
     // 进程初始化失败（STATUS_DLL_INIT_FAILED），常见于同时启动过多进程，此时 Git 尚未执行任何操作。
     private const int DllInitFailed = unchecked((int)0xC0000142);
     private const uint FailCriticalErrors = 0x0001, NoGpFaultErrorBox = 0x0002;
@@ -28,18 +41,18 @@ public sealed class GitRunner(Func<string> executable, CancellationToken lifetim
     public async Task<GitResult> RunAsync(string? directory, IEnumerable<string> arguments, bool allowFailure = false, CancellationToken cancellationToken = default, bool strictUtf8 = false, string? standardInput = null, bool binaryOutput = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        lifetime.ThrowIfCancellationRequested();
+        _lifetime.ThrowIfCancellationRequested();
         if (RemoteRepositoryPath.IsRemote(directory))
         {
             if (Remote is null) throw new InvalidOperationException("当前未配置远端 SSH 执行器，无法访问远端仓库。");
             return await Remote.RunGitAsync(directory!, arguments, allowFailure, cancellationToken, strictUtf8, standardInput, binaryOutput).ConfigureAwait(false);
         }
-        string git = executable();
+        string git = _executable();
         if (!File.Exists(git)) throw new FileNotFoundException("未找到 Git，请在设置中选择 git.exe。", git);
         string[] args = arguments.ToArray();
         for (int attempt = 1; ; attempt++)
         {
-            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime);
+            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime);
             await Slots.WaitAsync(waiting.Token).ConfigureAwait(false);
             GitResult result;
             try { result = await RunOnceAsync(git, directory, args, cancellationToken, strictUtf8, standardInput, binaryOutput).ConfigureAwait(false); }
@@ -69,8 +82,8 @@ public sealed class GitRunner(Func<string> executable, CancellationToken lifetim
         if (directory is not null) { start.ArgumentList.Add("-C"); start.ArgumentList.Add(directory); }
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         using var process = new Process { StartInfo = start };
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime);
-        timeout.CancelAfter((executionOptions?.Invoke() ?? new()).TimeoutFor(arguments));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime);
+        timeout.CancelAfter((_executionOptions?.Invoke() ?? new()).TimeoutFor(arguments));
         process.Start();
         // 退出界面时也立即结束后台进程，不依赖界面线程继续处理异步回调。
         using var cancellation = timeout.Token.Register(() =>
@@ -102,7 +115,7 @@ public sealed class GitRunner(Func<string> executable, CancellationToken lifetim
             await process.WaitForExitAsync().ConfigureAwait(false);
             try { await Task.WhenAll(output, error, input).ConfigureAwait(false); } catch (OperationCanceledException) { }
             cancellationToken.ThrowIfCancellationRequested();
-            lifetime.ThrowIfCancellationRequested();
+            _lifetime.ThrowIfCancellationRequested();
             throw new TimeoutException("Git 操作等待超时，请检查网络、登录授权或仓库状态。");
         }
     }

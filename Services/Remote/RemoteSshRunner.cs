@@ -19,6 +19,8 @@ public sealed class RemoteSshRunner(Func<RemoteHostsOptions> optionsAccessor, Ca
 
     private sealed record ReverseTunnel(int RemotePort, string LocalHost, int LocalPort, string Scheme);
 
+    internal Func<string, CancellationToken, Task<RemoteHttpAuth?>>? LocalHttpAuthResolver { get; set; }
+
     public RemoteHostsOptions Options => optionsAccessor();
 
     public static string QuotePosix(string value) => "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
@@ -31,8 +33,13 @@ public sealed class RemoteSshRunner(Func<RemoteHostsOptions> optionsAccessor, Ca
         string[] args = arguments.ToArray();
 
         ReverseTunnel? tunnel = null;
+        RemoteHttpAuth? httpAuth = null;
         if (IsNetworkGitCommand(args))
+        {
             tunnel = await PrepareProxyTunnelAsync(host, args, cancellationToken).ConfigureAwait(false);
+            if (standardInput is null && LocalHttpAuthResolver is not null)
+                httpAuth = await TryResolveHttpAuthAsync(root, args, cancellationToken).ConfigureAwait(false);
+        }
 
         List<string> gitParts =
         [
@@ -66,8 +73,19 @@ public sealed class RemoteSshRunner(Func<RemoteHostsOptions> optionsAccessor, Ca
         }
 
         string remoteCommand = string.Join(' ', gitParts);
+        string? effectiveInput = standardInput;
+        if (httpAuth is not null)
+        {
+            // 通过 SSH 标准输入一次性传入授权头，避免密钥暴露在远端命令行或进程列表中，同时绕过无法交互的 macOS 钥匙串。
+            string headerKey = $"http.{httpAuth.ScopeUrl}.extraheader";
+            remoteCommand = "IFS= read -r _gm_auth && GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=2 "
+                + "GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0='' "
+                + "GIT_CONFIG_KEY_1=" + QuotePosix(headerKey) + " GIT_CONFIG_VALUE_1=\"$_gm_auth\" "
+                + remoteCommand;
+            effectiveInput = httpAuth.AuthorizationHeader + "\n";
+        }
         TimeSpan timeout = (executionOptions?.Invoke() ?? new()).TimeoutFor(args);
-        var result = await RunCommandCoreAsync(alias, remoteCommand, timeout, allowFailure, cancellationToken, strictUtf8, standardInput, binaryOutput, tunnel).ConfigureAwait(false);
+        var result = await RunCommandCoreAsync(alias, remoteCommand, timeout, allowFailure, cancellationToken, strictUtf8, effectiveInput, binaryOutput, tunnel).ConfigureAwait(false);
         if (result.ExitCode != 0 && !allowFailure)
             throw new InvalidOperationException("远端 Git 操作失败：" + (string.IsNullOrWhiteSpace(result.Error) ? result.Output.Trim() : result.Error.Trim()));
         return result;
@@ -108,6 +126,25 @@ public sealed class RemoteSshRunner(Func<RemoteHostsOptions> optionsAccessor, Ca
         if (result.ExitCode != 0 && !allowFailure)
             throw new InvalidOperationException("远端命令执行失败：" + (string.IsNullOrWhiteSpace(result.Error) ? result.Output.Trim() : result.Error.Trim()));
         return result;
+    }
+
+    private async Task<RemoteHttpAuth?> TryResolveHttpAuthAsync(string root, string[] args, CancellationToken token)
+    {
+        try
+        {
+            string? remoteName = RemoteGitCredentials.ExtractRemoteName(args);
+            if (string.IsNullOrWhiteSpace(remoteName)) return null;
+            string remoteUrl = remoteName.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                ? remoteName
+                : (await RunGitAsync(root, ["remote", "get-url", "--push", remoteName], allowFailure: true, cancellationToken: token).ConfigureAwait(false)).Output.Trim();
+            if (!remoteUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return null;
+            return await LocalHttpAuthResolver!(remoteUrl, token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Write("解析远端仓库本机 HTTPS 凭据失败，继续按远端默认认证执行", ex);
+            return null;
+        }
     }
 
     private static bool IsNetworkGitCommand(string[] args)
