@@ -185,7 +185,6 @@ public partial class MainWindow : Window
     private async void RefreshClicked(object sender, RoutedEventArgs e) => await ViewModel.RefreshAsync();
     private async void CommitClicked(object sender, RoutedEventArgs e) => await ViewModel.CommitAsync(pushAfter: false);
     private async void CommitAndPushClicked(object sender, RoutedEventArgs e) => await ViewModel.CommitAsync(pushAfter: true);
-    private async void GenerateSummaryClicked(object sender, RoutedEventArgs e) => await ViewModel.GenerateCommitMessageAsync();
     private void SelectAllClicked(object sender, RoutedEventArgs e) { foreach (var file in ViewModel.Changes) file.Selected = true; }
     private void SelectNoneClicked(object sender, RoutedEventArgs e) { foreach (var file in ViewModel.Changes) file.Selected = false; }
     private async void ChangeSelected(object sender, SelectionChangedEventArgs e) { if (!ViewModel.IsBusy) await ViewModel.ShowChangeAsync(); }
@@ -227,7 +226,6 @@ public partial class MainWindow : Window
         }
         dialog.ShowOption("开机自启动", startupEnabled);
         dialog.ShowAction("打开日志", OpenLogs);
-        dialog.ShowAction("大模型总结", () => Views.CommitMessages.QwenSettingsWindow.Open(dialog, ViewModel));
         if (dialog.ShowDialog() == true)
         {
             if (dialog.OptionValue != startupEnabled)

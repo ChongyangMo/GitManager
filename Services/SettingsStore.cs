@@ -20,10 +20,6 @@ public sealed class AppSettings
     public Repositories.AutoUploadOptions AutoUpload { get; set; } = new();
     public Repositories.AutoMergeOptions AutoMerge { get; set; } = new();
     public ServiceCloud.ServiceCloudOptions ServiceCloud { get; set; } = null!;
-    public CommitMessages.QwenOptions Qwen { get; set; } = new();
-    public CommitMessages.ClaudeOptions Claude { get; set; } = new();
-    public CommitMessages.CodexOptions Codex { get; set; } = new();
-    public LuxAi.LuxAiOptions LuxAi { get; set; } = new();
     public Remote.RemoteHostsOptions? RemoteHosts { get; set; }
 }
 
@@ -64,11 +60,6 @@ public sealed class SettingsStore
         Value.AutoUpload.DisabledRepositories ??= [];
         Value.AutoMerge ??= new();
         Value.AutoMerge.DisabledRepositories ??= [];
-        Value.Qwen ??= new();
-        Value.Claude ??= new();
-        Value.Codex ??= new();
-        Value.LuxAi ??= new();
-        Value.Qwen.PublicGitHosts ??= [];
         if (Value.ServiceCloud is null)
         {
             string defaults = Path.Combine(AppContext.BaseDirectory, "appsettings.json");

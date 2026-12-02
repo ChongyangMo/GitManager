@@ -6,6 +6,8 @@ namespace GitManager.Services;
 
 public sealed partial class GitRepositoryService
 {
+    internal static string DefaultCommitMessage(int fileCount) => $"更新 {fileCount} 个文件";
+
     public async Task CommitAsync(string root, IReadOnlyList<ChangedFile> files, string message, string? remote = null)
     {
         if (string.IsNullOrWhiteSpace(message)) throw new InvalidOperationException("请填写提交说明。");

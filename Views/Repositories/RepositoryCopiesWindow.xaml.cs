@@ -15,6 +15,7 @@ public partial class RepositoryCopiesWindow : Window
     private readonly List<RepositoryBookmark> _bookmarks;
     private CancellationTokenSource? _readCancellation;
     private bool _loading;
+    private bool _closed;
     public RepositoryCopyComparison? Comparison { get; private set; }
 
     public RepositoryCopiesWindow(MainViewModel owner, IReadOnlyList<RepositoryBookmark> bookmarks)
@@ -30,26 +31,37 @@ public partial class RepositoryCopiesWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
-            _windowCancellation.Cancel();
-            _analysisCancellation?.Cancel();
+            _readCancellation?.Cancel();
         };
+    }
+
+    private async void CompareClicked(object sender, RoutedEventArgs e)
+    {
+        if (_readCancellation is { } pending)
+        {
+            pending.Cancel();
+            CompareButton.IsEnabled = false;
+            StateText.Text = "正在取消比较";
+            return;
+        }
+        if (!_loading && !_owner.IsBusy) await ReloadAsync();
     }
 
     private async Task ReloadAsync()
     {
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_windowCancellation.Token);
+        if (_closed) return;
+        using var cancellation = new CancellationTokenSource();
         _readCancellation = cancellation;
         _loading = true;
         Comparison = null;
-        ClearAnalysis();
         CopiesList.ItemsSource = null;
         DifferencesList.ItemsSource = null;
         LineEndingList.ItemsSource = null;
         LineEndingList.Visibility = Visibility.Collapsed;
         LineEndingToggle.Visibility = Visibility.Collapsed;
         FileState.Text = "";
-        AnalyzeButton.Content = "取消比较";
-        AnalyzeButton.IsEnabled = true;
+        CompareButton.Content = "取消比较";
+        CompareButton.IsEnabled = true;
         CopiesList.IsEnabled = false;
         StateText.Text = "正在比较仓库";
         var previews = new RepositoryCopySnapshot?[_bookmarks.Count];
@@ -63,8 +75,10 @@ public partial class RepositoryCopiesWindow : Window
         });
         try
         {
-            Comparison = await new RepositoryCopyReader(_owner.Git).ReadAsync(_bookmarks, cancellation.Token, progress);
+            var comparison = await new RepositoryCopyReader(_owner.Git).ReadAsync(_bookmarks, cancellation.Token, progress);
             if (_closed) return;
+            cancellation.Token.ThrowIfCancellationRequested();
+            Comparison = comparison;
             CopiesList.ItemsSource = Comparison.Copies;
             DifferencesList.ItemsSource = Comparison.Differences;
             LineEndingList.ItemsSource = Comparison.LineEndingDifferences;
@@ -80,7 +94,6 @@ public partial class RepositoryCopiesWindow : Window
             {
                 CopiesList.ItemsSource = null;
                 StateText.Text = "已取消比较";
-                AnalysisState.Text = "已取消";
             }
             return;
         }
@@ -89,7 +102,6 @@ public partial class RepositoryCopiesWindow : Window
             Comparison = null;
             CopiesList.ItemsSource = null;
             StateText.Text = "比较失败：" + AppLog.Clean(ex.Message);
-            AnalysisState.Text = "比较未完成";
             AppLog.Write("比较同名仓库失败", ex);
         }
         finally
@@ -97,10 +109,9 @@ public partial class RepositoryCopiesWindow : Window
             _readCancellation = null;
             _loading = false;
             CopiesList.IsEnabled = true;
-            AnalyzeButton.Content = "重新分析";
-            AnalyzeButton.IsEnabled = true;
+            CompareButton.Content = "重新比较";
+            CompareButton.IsEnabled = true;
         }
-        if (!_closed && Comparison is not null) await AnalyzeAsync();
     }
 
     private void LineEndingToggleClicked(object sender, RoutedEventArgs e)
@@ -144,8 +155,7 @@ public partial class RepositoryCopiesWindow : Window
             : $"仅移除这条仓库记录？\n\n{copy.Path}\n\n本地文件保留。";
         if (MessageBox.Show(this, message, deleteLocal ? "删除本地仓库" : "移除仓库记录",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        ClearAnalysis();
-        AnalyzeButton.IsEnabled = false;
+        CompareButton.IsEnabled = false;
         RetainCopiesButton.IsEnabled = false;
         _loading = true;
         CopiesList.IsEnabled = false;
@@ -158,7 +168,7 @@ public partial class RepositoryCopiesWindow : Window
         {
             _loading = false;
             CopiesList.IsEnabled = true;
-            AnalyzeButton.IsEnabled = true;
+            CompareButton.IsEnabled = true;
             RetainCopiesButton.IsEnabled = true;
             RetainCopiesButton.Visibility = _bookmarks.Count >= 2 ? Visibility.Visible : Visibility.Collapsed;
             RetainCopiesButton.Content = _bookmarks.Count == 2 ? "保留两份，不再提醒" : "保留全部，不再提醒";

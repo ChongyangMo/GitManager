@@ -18,7 +18,12 @@ internal static partial class Program
             try
             {
                 if (mergeOnly) await RunAutoMergeChecksAsync();
-                else { await RunAutoUploadChecksAsync(); await RunAutoUploadResponsivenessChecksAsync(); }
+                else
+                {
+                    await RunCommitWorkflowChecksAsync();
+                    await RunAutoUploadChecksAsync();
+                    await RunAutoUploadResponsivenessChecksAsync();
+                }
             }
             catch (Exception ex) { failure = ex; }
             finally { app.Shutdown(); }
@@ -65,6 +70,8 @@ internal static partial class Program
         var state = await Git.ReadVersionsAsync(local);
         Check((await Git.ReadChangesAsync(local)).Count == 0 && state.LocalHead!.Hash == state.RemoteHead?.Hash && state.Ahead == 0,
             "改动停止后自动提交全部文件并推送到远程");
+        Check((await Runner.RunAsync(local, ["log", "-1", "--format=%B"])).Output.Trim() == "更新 2 个文件",
+            "自动上传使用一行提交说明");
         Check(model.AutoUploadStatus.Contains("已提交 2 个文件") && model.Changes.Count == 0, "当前仓库页面显示自动上传结果并刷新改动");
         Check(model.CommitMessage == "自动上传期间保留的草稿" && model.CanWriteRepository, "自动上传完成后保留草稿并恢复写操作");
         Console.WriteLine("自动上传状态：" + model.AutoUploadStatus);
@@ -88,5 +95,39 @@ internal static partial class Program
 
         model.IsAutoUploadEnabled = false;
         Check(new SettingsStore(settings.FilePath).Value.AutoUpload.DisabledRepositories.Single() == model.Root && model.AutoUploadStatus == "", "关闭自动上传后保存关闭记录");
+    }
+
+    private static async Task RunCommitWorkflowChecksAsync()
+    {
+        string directory = CheckDirectories.Create("CommitWorkflow");
+        string local = Path.Combine(directory, "local"), remote = Path.Combine(directory, "remote.git");
+        Directory.CreateDirectory(local);
+        await Git.InitializeAsync(local);
+        await Git.SaveIdentityAsync(local, "提交检查", ChecksCommitEmail);
+        await File.WriteAllTextAsync(Path.Combine(local, "README.md"), "初始版本\n");
+        await CommitAllAsync(local, "初始版本");
+        await Runner.RunAsync(null, ["init", "--bare", "--initial-branch=main", remote]);
+        await Runner.RunAsync(local, ["remote", "add", "servicecloud", remote]);
+        await Runner.RunAsync(local, ["push", "-u", "servicecloud", "HEAD"]);
+        await File.WriteAllTextAsync(Path.Combine(local, "准备上传.txt"), "提交并推送\n");
+        await File.WriteAllTextAsync(Path.Combine(local, "暂不上传.txt"), "后续提交\n");
+
+        var settings = new SettingsStore(Path.Combine(directory, "settings.json"));
+        settings.Value.RepositoryDiscovery.Enabled = false;
+        settings.Value.AutoUpload.DisabledRepositories = [local];
+        settings.Value.AutoMerge.DisabledRepositories = [local];
+        using var model = new MainViewModel(settings);
+        await model.InitializeAsync(local);
+        foreach (var file in model.Changes) file.Selected = file.Path == "准备上传.txt";
+        model.CommitMessage = "调整服务云上传流程";
+        await model.CommitAsync(pushAfter: true);
+        Check((await Runner.RunAsync(remote, ["log", "-1", "--format=%B"])).Output.Trim() == "调整服务云上传流程",
+            "提交并推送使用手动说明");
+        Check((await Git.ReadChangesAsync(local)).Single().Path == "暂不上传.txt", "提交并推送只处理勾选的文件");
+
+        model.Changes.Single().Selected = true;
+        await model.CommitAsync();
+        Check((await Runner.RunAsync(local, ["log", "-1", "--format=%B"])).Output.Trim() == "更新 1 个文件",
+            "提交说明留空时按勾选数量填写一行说明");
     }
 }

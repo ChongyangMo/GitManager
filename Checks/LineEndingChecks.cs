@@ -50,12 +50,8 @@ internal static partial class Program
         Check(changed.Differences.Any(item => item.Path == "说明.md" && item.Difference == "1：内容 1；2：内容 2")
             && changed.Differences.Any(item => item.Path == "新增.txt" && item.Difference == "1：缺失；2：存在")
             && changed.LineEndingDifferences.Select(item => item.Path).SequenceEqual(["代码.cs"]), "真实内容改动和缺失文件仍计入差异");
-        var unique = changed.Copies[1].Files["新增.txt"];
-        Check(unique.Hash == RepositoryFileFingerprint.UniqueFile && unique.Stamp?.Length == new FileInfo(Path.Combine(unix, "新增.txt")).Length,
-            "单份存在的文件记录实际文件状态，仍显示为缺失差异");
-        await File.AppendAllTextAsync(Path.Combine(unix, "新增.txt"), "后续改动\n");
-        var edited = await reader.ReadAsync([new RepositoryBookmark(windows), new RepositoryBookmark(unix)]);
-        Check(edited.Copies[1].Files["新增.txt"] != unique, "单份文件修改后，分析复查仍能发现变化");
+        Check(changed.Copies[1].Files["新增.txt"].Hash == RepositoryFileFingerprint.UniqueFile,
+            "单份存在的文件直接记录为缺失差异");
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         bool stopped = false;

@@ -175,17 +175,12 @@
                                     <!-- 紧凑提交面板 -->
                                     <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="12,10">
                                         <StackPanel>
-                                            <DockPanel Margin="0,0,0,6">
-                                                <Button x:Name="GenerateCommitMessageButton" IsEnabled="{Binding CanWriteRepository}" DockPanel.Dock="Right"
-                                                        Content="{Binding GenerateCommitMessageLabel}" Style="{StaticResource CompactQuietButton}" MinHeight="24" Padding="6,0"
-                                                        Click="GenerateSummaryClicked" />
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button Content="全选" Style="{StaticResource CompactQuietButton}" MinWidth="36" MinHeight="24" Padding="5,0" Click="SelectAllClicked" />
-                                                    <Button Content="全不选" Style="{StaticResource CompactQuietButton}" MinWidth="46" MinHeight="24" Padding="5,0" Click="SelectNoneClicked" />
-                                                </StackPanel>
-                                            </DockPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                <Button Content="全选" Style="{StaticResource CompactQuietButton}" MinWidth="36" MinHeight="24" Padding="5,0" Click="SelectAllClicked" />
+                                                <Button Content="全不选" Style="{StaticResource CompactQuietButton}" MinWidth="46" MinHeight="24" Padding="5,0" Click="SelectNoneClicked" />
+                                            </StackPanel>
                                             <TextBox x:Name="CommitInput" Text="{Binding CommitMessage, UpdateSourceTrigger=PropertyChanged}"
-                                                     Tag="提交说明（留空则自动 AI 总结）" Height="64" AcceptsReturn="True" TextWrapping="Wrap"
+                                                     Tag="提交说明（可留空）" Height="64" AcceptsReturn="True" TextWrapping="Wrap"
                                                      VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" Padding="2,6" />
                                             <Grid Margin="0,8,0,0">
                                                 <Grid.ColumnDefinitions>
@@ -385,7 +380,7 @@
             </Grid>
         </Grid>
 
-        <!-- 居中模态状态弹窗：仅在耗时操作或生成提交说明时浮出 -->
+        <!-- 耗时操作的状态弹窗 -->
         <Grid x:Name="StatusModalOverlay" Background="#66000000" Visibility="{Binding IsStatusModalVisible, Converter={StaticResource BoolVisibility}}" Panel.ZIndex="100">
             <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                     CornerRadius="12" Padding="26,22" MinWidth="280" MaxWidth="420"
@@ -397,9 +392,6 @@
                     <TextBlock Text="{Binding Status}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
                                HorizontalAlignment="Center" TextAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                     <ProgressBar IsIndeterminate="True" Style="{StaticResource ModalProgressBar}" Width="228" Margin="0,16,0,0" />
-                    <Button Content="取消" Style="{StaticResource CompactButton}" Margin="0,16,0,0" HorizontalAlignment="Center"
-                            Visibility="{Binding IsGeneratingCommitMessage, Converter={StaticResource BoolVisibility}}"
-                            Click="GenerateSummaryClicked" />
                 </StackPanel>
             </Border>
         </Grid>

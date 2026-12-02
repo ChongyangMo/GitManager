@@ -24,7 +24,6 @@ public sealed partial class MainViewModel
     {
         if (IsBusy || _disposed) return Task.CompletedTask;
         long openGeneration = ++_repositoryOpenGeneration;
-        CancelCommitSummary();
         InvalidateHistoryNavigation();
         var bookmark = Repositories.FirstOrDefault(item => string.Equals(item.Path, Services.Repositories.RepositoryDiscovery.Normalize(path), StringComparison.OrdinalIgnoreCase));
         if (bookmark is null) return RegisterRepositoryAsync(path, openGeneration);
