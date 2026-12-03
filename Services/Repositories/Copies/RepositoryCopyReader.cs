@@ -103,12 +103,14 @@ public sealed class RepositoryCopyReader(GitRepositoryService git)
             string fullPath = Path.GetFullPath(Path.Combine(root, path));
             if (!fullPath.StartsWith(root.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("仓库文件路径超出根目录。");
-            FileAttributes attributes = new FileInfo(fullPath).Attributes;
+            var info = new FileInfo(fullPath);
+            // 属性、大小和修改时间复用同一次文件信息查询，避免给数万个文件重复查询磁盘。
+            FileAttributes attributes = info.Attributes;
             if (attributes == (FileAttributes)(-1)) { files[path] = RepositoryFileFingerprint.Special("工作区已删除"); continue; }
             if ((attributes & FileAttributes.Directory) != 0) { files[path] = RepositoryFileFingerprint.Special(RepositoryFileFingerprint.Submodule); continue; }
             if (!shared.Contains(path))
             {
-                files[path] = RepositoryFileFingerprint.Special(RepositoryFileFingerprint.UniqueFile);
+                files[path] = RepositoryFileFingerprint.Unique(info.Length, info.LastWriteTimeUtc.Ticks);
                 continue;
             }
             using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan);

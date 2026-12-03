@@ -26,6 +26,7 @@ internal static partial class Program
                 var store = new SettingsStore(Path.Combine(CheckDirectories.Create("copy-retention"), "settings.json"));
                 store.Value.Repositories = roots.Select(RepositoryDiscovery.Normalize).ToList();
                 store.Value.RetainedRepositoryPairs = [];
+                store.Value.Qwen.Enabled = false;
                 store.Save();
                 using var model = new MainViewModel(store);
                 foreach (var bookmark in model.Repositories)

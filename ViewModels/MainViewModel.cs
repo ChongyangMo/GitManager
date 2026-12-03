@@ -34,13 +34,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool HasRepository => Repository is not null;
     public bool CanOperate => HasRepository && IsIdle && !_workspaceLoading;
     public string Root => Repository?.Path ?? throw new InvalidOperationException("请先选择仓库。");
-    public RepositoryBookmark? Repository { get => _repository; private set { Set(ref _repository, value); Notify(nameof(HasRepository)); Notify(nameof(CanOperate)); NotifyAutoUpload(); NotifyAutoUploadActivity(); } }
+    public RepositoryBookmark? Repository { get => _repository; private set { if (Set(ref _repository, value)) SetSummaryCost(null); Notify(nameof(HasRepository)); Notify(nameof(CanOperate)); NotifyAutoUpload(); NotifyAutoUploadActivity(); } }
     public string Status { get => _status; private set => Set(ref _status, value); }
     public string Branch { get => _branch; set => Set(ref _branch, value); }
     public string Remote { get => _remote; private set { if (Set(ref _remote, value)) { Notify(nameof(RemoteAddresses)); Notify(nameof(HasRemoteAddresses)); } } }
     public string UserName { get => _userName; private set => Set(ref _userName, value); }
     public string UserEmail { get => _userEmail; private set => Set(ref _userEmail, value); }
-    public string CommitMessage { get => _commitMessage; set => Set(ref _commitMessage, value); }
+    public string CommitMessage { get => _commitMessage; set { if (Set(ref _commitMessage, value)) _commitMessageRevision++; } }
     public ChangedFile? SelectedChange { get => _selectedChange; set { if (Set(ref _selectedChange, value)) { Notify(nameof(CanResolveSelected)); Notify(nameof(CurrentPreviewPath)); } } }
     public CommitInfo? SelectedCommit { get => _selectedCommit; set { if (Set(ref _selectedCommit, value)) { Notify(nameof(SelectedCommitBody)); Notify(nameof(HasSelectedCommitBody)); } } }
     public HistoryFile? SelectedHistoryFile { get => _selectedHistoryFile; set { if (Set(ref _selectedHistoryFile, value)) Notify(nameof(CurrentPreviewPath)); } }
@@ -134,6 +134,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         _disposed = true;
         ThemeService.Changed -= ThemeServiceChanged;
+        CancelCommitSummary();
         InvalidateHistoryNavigation();
         _workspaceGeneration++;
         _backgroundFetchCancellation?.Cancel();

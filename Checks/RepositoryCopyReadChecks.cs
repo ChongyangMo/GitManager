@@ -14,7 +14,7 @@ namespace GitManager.Checks;
 
 internal static partial class Program
 {
-    // 只读指定的实际仓库，不联网、不创建副本。
+    // 只读指定的实际仓库，不联网、不创建副本，也不调用模型。
     private static async Task RunCopyReadChecksAsync(string[] roots)
     {
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
@@ -43,6 +43,7 @@ internal static partial class Program
                 string directory = CheckDirectories.Create("copy-read-window");
                 Directory.CreateDirectory(directory);
                 var settings = new SettingsStore(Path.Combine(directory, "settings.json"));
+                settings.Value.Qwen.Enabled = false;
                 settings.Value.Repositories = roots.ToList();
                 settings.Value.RepositoryDiscovery.Enabled = false;
                 using var model = new MainViewModel(settings);
@@ -51,7 +52,7 @@ internal static partial class Program
                     ShowInTaskbar = false, ShowActivated = false, Left = -30000, Top = -30000,
                     WindowStartupLocation = WindowStartupLocation.Manual
                 };
-                var button = (Button)window.FindName("CompareButton");
+                var button = (Button)window.FindName("AnalyzeButton");
                 var copies = (ItemsControl)window.FindName("CopiesList");
                 var state = (TextBlock)window.FindName("StateText");
                 window.Show();
@@ -59,7 +60,7 @@ internal static partial class Program
                 Check((string)button.Content == "取消比较" && button.IsEnabled, "实际仓库读取期间可取消比较");
                 var cancelWatch = Stopwatch.StartNew();
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                while ((string)button.Content != "重新比较" && cancelWatch.Elapsed < TimeSpan.FromSeconds(10)) await Task.Delay(25);
+                while ((string)button.Content != "重新分析" && cancelWatch.Elapsed < TimeSpan.FromSeconds(10)) await Task.Delay(25);
                 Check(window.Comparison is null && state.Text == "已取消比较" && copies.Items.Count == 0,
                     $"取消实际仓库读取成功，耗时 {cancelWatch.ElapsedMilliseconds} 毫秒");
 

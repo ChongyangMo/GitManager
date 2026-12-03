@@ -11,7 +11,7 @@ internal static partial class Program
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(15);
         while (viewModel.IsBusy && DateTimeOffset.UtcNow < deadline) await Task.Delay(30);
-        var button = (Button)window.FindName("CommitButton");
+        var button = (Button)window.FindName("GenerateCommitMessageButton");
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
         Check(viewModel.IsIdle && button.IsEnabled && button.Opacity == 1, "空闲时按钮可用且不变灰");
         bool ran = false, shortEnabled = true, longEnabled = true, shortFeedback = true, longFeedback = false;

@@ -7,6 +7,7 @@ public sealed partial class MainViewModel
 {
     private async Task OpenCoreAsync(string path)
     {
+        CancelCommitSummary();
         CacheCurrentWorkspace();
         var timer = System.Diagnostics.Stopwatch.StartNew();
         string root = await Git.OpenAsync(path);

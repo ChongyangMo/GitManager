@@ -1,6 +1,7 @@
 using System.IO;
 using GitManager.Models;
 using GitManager.Services;
+using GitManager.Services.CommitMessages;
 using GitManager.Services.Remote;
 using GitManager.Services.Repositories;
 
@@ -93,6 +94,9 @@ internal static partial class Program
 
             var preview = await git.CompareWorkingAsync(tempRoot, changes.First(f => f.Path == "中文 文件.txt"), hasHead: false);
             Check(preview.After.Contains("第一行"), "预览远端新增文本文件");
+
+            var content = await new CommitContentReader(git).ReadAsync(tempRoot, changes, new QwenOptions(), CancellationToken.None);
+            Check(content.Text.Contains("第一行") && !string.IsNullOrWhiteSpace(content.Fingerprint), "批量读取远端提交内容与指纹");
 
             await git.CommitAsync(tempRoot, changes, "初始化远端测试提交");
             var snap1 = await git.ReadAsync(tempRoot);

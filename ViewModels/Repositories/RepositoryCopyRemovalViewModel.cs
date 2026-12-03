@@ -52,6 +52,7 @@ public sealed partial class MainViewModel
             _workspaceReads.Remove(bookmark.Path);
             if (Repository == bookmark)
             {
+                CancelCommitSummary();
                 Repository = null;
                 ClearWorkspace();
                 _fetchAfterOperation = _refreshAfterOperation = false;

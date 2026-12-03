@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows.Threading;
 using GitManager.Services;
+using GitManager.Services.CommitMessages;
 using GitManager.Services.Repositories;
 
 namespace GitManager.ViewModels;
@@ -89,8 +90,8 @@ public sealed partial class MainViewModel
 
     private async Task UploadRepositoryAsync(string root, CancellationToken token)
     {
-        // 当前仓库正在执行操作或处理合并时，留到下一轮。
-        if (IsBusy || IsCurrentRepository(root) && IsMerging) return;
+        // 当前仓库正在执行操作、生成说明或处理合并时，留到下一轮。
+        if (IsBusy || IsCurrentRepository(root) && (IsGeneratingCommitMessage || IsMerging)) return;
         var quiet = TimeSpan.FromSeconds(Math.Max(0, AutoUpload.QuietSeconds));
         var files = await Task.Run(() => RepositoryAutoUpload.ReadSettledChangesAsync(Git, root, quiet, token), token);
         if (files is null) return;
@@ -101,16 +102,25 @@ public sealed partial class MainViewModel
             return;
         }
         bool hasRemote = await RepositoryAutoUpload.HasRemoteAsync(Git, root, token);
-        if (files.Count == 0)
+        GeneratedCommitMessage? summary = null;
+        if (files.Count > 0)
+        {
+            await Git.EnsureNoOperationAsync(root);
+            summary = await Task.Run(() => new CommitMessageGenerator(Git, Settings).GenerateForCommitAsync(root, files, token), token);
+        }
+        else
         {
             // 没有本地改动也要定期获取远程；仅上传时沿用待推送检查。
             if (!hasRemote) return;
             if (!merge && await RepositoryPushStatus.ReadAsync(Git, root) == 0) return;
         }
         if (_disposed || IsBusy || (!AutoUploadEnabledFor(root) && !AutoMergeEnabledFor(root))
-            || Settings.Value.IgnoredRepositories.Contains(root, StringComparer.OrdinalIgnoreCase)) return;
+            || Settings.Value.IgnoredRepositories.Contains(root, StringComparer.OrdinalIgnoreCase)
+            || IsCurrentRepository(root) && IsGeneratingCommitMessage) return;
 
-        await WriteAutoUploadAsync(root, files, hasRemote, token);
+        // 生成说明期间可能关闭上传，不再提交已读取的工作区改动。
+        if (summary is not null && !AutoUploadEnabledFor(root)) return;
+        await WriteAutoUploadAsync(root, files, summary, hasRemote, token);
     }
 
     private void SetAutoUploadState(string root, string text)
