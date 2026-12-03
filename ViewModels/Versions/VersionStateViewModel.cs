@@ -31,7 +31,8 @@ public sealed partial class MainViewModel
     public bool CanResolveSelected => CanWriteRepository && IsMerging && SelectedChange?.IsConflict == true;
     public bool CanMergeRemote => _versions?.Diverged == true && _versions.HasCommonHistory == true && !IsMerging;
     public string CommitButtonLabel => IsMerging ? "完成合并" : "提交";
-    public bool CanCommitAndPush => CanWriteRepository && HasRemote && !IsMerging;
+    public bool ShowCommitAndPush => HasRemote && !IsMerging;
+    public bool CanCommitAndPush => CanWriteRepository && ShowCommitAndPush;
     public string SelectedCommitBody => ExtractCommitBody(SelectedCommit);
     public bool HasSelectedCommitBody => SelectedCommitBody.Length > 0;
     public string SelectedRemoteCommitBody => ExtractCommitBody(SelectedRemoteCommit);
@@ -121,11 +122,12 @@ public sealed partial class MainViewModel
         {
             nameof(HasRemote), nameof(RemoteSource), nameof(RemoteTitle), nameof(LocalVersionLabel), nameof(LocalVersionDetail),
             nameof(RemoteVersionHash), nameof(RemoteVersionDetail), nameof(IsMerging), nameof(CanResolveSelected),
-            nameof(CanMergeRemote), nameof(CommitButtonLabel), nameof(CanCommitAndPush), nameof(PrimarySyncOperation),
+            nameof(CanMergeRemote), nameof(CommitButtonLabel), nameof(ShowCommitAndPush), nameof(CanCommitAndPush), nameof(PrimarySyncOperation),
             nameof(PrimarySyncLabel), nameof(SyncBadgeText), nameof(SyncBadgeDetail), nameof(FetchStateText),
             nameof(FetchError), nameof(SyncStateText), nameof(SelectedCommitBody), nameof(HasSelectedCommitBody),
             nameof(SelectedRemoteCommitBody), nameof(HasSelectedRemoteCommitBody)
         }) Notify(name);
+        UpdateAutoPushCountdown();
     }
 
     private void ClearVersions()

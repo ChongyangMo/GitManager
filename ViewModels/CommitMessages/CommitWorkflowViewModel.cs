@@ -26,6 +26,7 @@ public sealed partial class MainViewModel
                 SelectedChange = Changes.FirstOrDefault(file => file.Path == SelectedChange?.Path) ?? Changes.FirstOrDefault();
                 Notify(nameof(ChangesTitle));
                 Repository?.UpdateUncommittedCount(Changes.Count);
+                UpdateAutoPushCountdown();
 
                 if (latestFiles.Length == 0)
                 {

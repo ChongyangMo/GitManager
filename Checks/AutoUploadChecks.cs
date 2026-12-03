@@ -88,5 +88,52 @@ internal static partial class Program
 
         model.IsAutoUploadEnabled = false;
         Check(new SettingsStore(settings.FilePath).Value.AutoUpload.DisabledRepositories.Single() == model.Root && model.AutoUploadStatus == "", "关闭自动上传后保存关闭记录");
+
+        // 倒计时计算与格式检查
+        var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+        var delayUncommitted = Services.Repositories.RepositoryAutoUpload.ComputeNextPushDelay(
+            now, now.AddSeconds(10), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60),
+            now.AddSeconds(-10), null, hasUncommittedChanges: true, autoCommitEnabled: true, autoPushEnabled: true, aheadCount: 0);
+        Check(delayUncommitted == TimeSpan.FromSeconds(70), "未提交改动按静止时长与扫描间隔对齐计算倒计时：" + delayUncommitted);
+        Check(Services.Repositories.RepositoryAutoUpload.FormatCountdown(delayUncommitted!.Value) == "自动 1分10秒", "倒计时中文格式正确");
+
+        var delayAhead = Services.Repositories.RepositoryAutoUpload.ComputeNextPushDelay(
+            now, now.AddSeconds(18), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60),
+            null, null, hasUncommittedChanges: false, autoCommitEnabled: false, autoPushEnabled: true, aheadCount: 2);
+        Check(delayAhead == TimeSpan.FromSeconds(18) && Services.Repositories.RepositoryAutoUpload.FormatCountdown(delayAhead.Value) == "自动 18秒",
+            "仅待推送提交按最近扫描周期计算倒计时");
+
+        var delayClean = Services.Repositories.RepositoryAutoUpload.ComputeNextPushDelay(
+            now, now.AddSeconds(18), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60),
+            null, null, hasUncommittedChanges: false, autoCommitEnabled: true, autoPushEnabled: true, aheadCount: 0);
+        Check(delayClean is null, "工作区干净且无待推送提交时不显示倒计时");
+
+        var delayPushOff = Services.Repositories.RepositoryAutoUpload.ComputeNextPushDelay(
+            now, now.AddSeconds(18), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60),
+            now.AddSeconds(-5), null, hasUncommittedChanges: true, autoCommitEnabled: true, autoPushEnabled: false, aheadCount: 1);
+        Check(delayPushOff is null, "关闭自动推送时不显示倒计时");
+
+        // 真实窗口下检查收窄后的提交按钮与提交并推送倒计时
+        settings.Value.AutoUpload.QuietSeconds = 60;
+        settings.Value.AutoUpload.CheckIntervalSeconds = 30;
+        model.IsAutoCommitEnabled = true;
+        model.IsAutoPushEnabled = true;
+        await File.WriteAllTextAsync(Path.Combine(local, "倒计时检查.txt"), "countdown\n");
+        await model.RefreshAsync();
+        Check(model.HasNextAutoPushCountdown && model.NextAutoPushCountdown.StartsWith("自动 "), "改动存在时界面属性显示下次自动推送倒计时：" + model.NextAutoPushCountdown);
+
+        var window = new GitManager.MainWindow(model)
+        {
+            ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000
+        };
+        window.Show();
+        await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        var commitBtn = (System.Windows.Controls.Button)window.FindName("CommitButton");
+        var pushBtn = (System.Windows.Controls.Button)window.FindName("CommitAndPushButton");
+        var badge = (System.Windows.Controls.Border)window.FindName("AutoPushCountdownBadge");
+        Check(commitBtn.ActualWidth < pushBtn.ActualWidth && commitBtn.ActualWidth <= 80 && badge.Visibility == Visibility.Visible,
+            $"提交按钮已收窄({commitBtn.ActualWidth:F0}px)且提交并推送({pushBtn.ActualWidth:F0}px)显示倒计时徽标");
+        SaveScreenshot(window, Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "commit-countdown-dark.png"));
+        window.Close();
     }
 }

@@ -15,6 +15,7 @@ public partial class SettingsWindow : Window
 {
     private readonly MainViewModel _main;
     private readonly Action? _openServiceCloud;
+    private bool _closed, _saving;
     public SettingsViewModel ViewModel { get; }
 
     public SettingsWindow(MainViewModel main, string initialSection = "General", Action? openServiceCloud = null)
@@ -26,21 +27,45 @@ public partial class SettingsWindow : Window
         DataContext = ViewModel;
         ThemeService.Attach(this, "CardBrush");
         Loaded += async (_, _) => await ViewModel.RefreshProviderOrderAsync();
+        Closed += (_, _) => _closed = true;
         NavList.SelectionChanged += (_, _) => ContentScroll.ScrollToTop();
     }
 
     private async void SaveClicked(object sender, RoutedEventArgs e)
     {
+        if (_saving || _closed) return;
+        _saving = true;
         SaveButton.IsEnabled = false;
+        CancelButton.IsEnabled = false;
+        SaveButton.Content = "正在保存…";
         try
         {
             if (await ViewModel.SaveAsync(QwenApiKeyBox.Password))
             {
                 QwenApiKeyBox.Password = "";
-                DialogResult = true;
+                CloseSafely(true);
             }
         }
-        finally { SaveButton.IsEnabled = true; }
+        finally
+        {
+            _saving = false;
+            if (!_closed)
+            {
+                SaveButton.Content = "保存并应用";
+                SaveButton.IsEnabled = true;
+                CancelButton.IsEnabled = true;
+            }
+        }
+    }
+
+    private void CloseSafely(bool result)
+    {
+        if (_closed || !IsLoaded) return;
+        try { DialogResult = result; }
+        catch (InvalidOperationException)
+        {
+            if (!_closed) Close();
+        }
     }
 
     private void BrowseGitClicked(object sender, RoutedEventArgs e)

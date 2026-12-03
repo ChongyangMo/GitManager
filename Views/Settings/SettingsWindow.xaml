@@ -834,7 +834,7 @@
         <Border Grid.Row="1" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,12">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button Content="取消" IsCancel="True" Style="{StaticResource CompactButton}" MinWidth="72" Margin="0,0,8,0" />
+                    <Button x:Name="CancelButton" Content="取消" IsCancel="True" Style="{StaticResource CompactButton}" MinWidth="72" Margin="0,0,8,0" />
                     <Button x:Name="SaveButton" Content="保存并应用" IsDefault="True" Style="{StaticResource CompactPrimaryButton}" MinWidth="96" Click="SaveClicked" />
                 </StackPanel>
                 <TextBlock Text="{Binding ValidationError}" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,14,0"

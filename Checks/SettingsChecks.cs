@@ -79,6 +79,19 @@ internal static partial class Program
         Check(!model.IsAutoPushEnabled && !model.IsAutoMergeEnabled, "全局开关关闭时立即生效覆盖单仓开关");
         settings.Value.AutoUpload.AutoPushEnabled = true;
         settings.Value.AutoMerge.Enabled = true;
+        // 4. 设置窗口在非模态显示或保存中途关闭时，不触发 DialogResult 异常
+        var dialog = new SettingsWindow(model, "Sync")
+        {
+            ShowInTaskbar = false, ShowActivated = false, Left = -30000, Top = -30000,
+            WindowStartupLocation = WindowStartupLocation.Manual
+        };
+        dialog.Show();
+        await dialog.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        var saveButton = (System.Windows.Controls.Button)dialog.FindName("SaveButton");
+        saveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        var closeDeadline = DateTime.UtcNow.AddSeconds(5);
+        while (dialog.IsLoaded && DateTime.UtcNow < closeDeadline) await Task.Delay(25);
+        Check(!dialog.IsLoaded, "设置窗口非模态保存后安全关闭且不抛出 DialogResult 异常");
         Console.WriteLine("自动同步三路独立控制检查通过。");
     }
 

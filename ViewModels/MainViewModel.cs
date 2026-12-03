@@ -140,6 +140,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _backgroundFetchCancellation?.Cancel();
         _busyFeedbackTimer?.Stop();
         _repositoryPushTimer?.Stop();
+        _autoPushCountdownTimer?.Stop();
         _autoUploadTimer?.Stop();
         _lifetimeCancellation.Cancel();
         _lifetimeCancellation.Dispose();

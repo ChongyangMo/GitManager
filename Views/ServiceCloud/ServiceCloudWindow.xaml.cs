@@ -105,9 +105,13 @@ public partial class ServiceCloudWindow : Window
 
     private void Complete(string name, string? cloneDirectory)
     {
-        if (_client is null) return;
+        if (_client is null || _closed || !IsLoaded) return;
         Connection = new(_client.BaseUri.AbsoluteUri, _settings.Value.ServiceCloud.Username, _client.RepositoryUrl(name, _settings.Value.ServiceCloud.GitBaseUrl), cloneDirectory, _settings.Value.ServiceCloud.ProxyUrl);
-        DialogResult = true;
+        try { DialogResult = true; }
+        catch (InvalidOperationException)
+        {
+            if (!_closed) Close();
+        }
     }
 
     private async Task RunAsync(Func<Task> action)

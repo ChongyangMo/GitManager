@@ -196,14 +196,36 @@
                                                      VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" Padding="2,6" />
                                             <Grid Margin="0,8,0,0">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <Button x:Name="CommitButton" IsEnabled="{Binding CanWriteRepository}" Content="{Binding CommitButtonLabel}"
-                                                        Style="{StaticResource CompactButton}" MinHeight="32" HorizontalAlignment="Stretch" Click="CommitClicked" ToolTip="提交到本地 (Ctrl+Enter)" />
-                                                <Button x:Name="CommitAndPushButton" Grid.Column="1" Content="提交并推送" Style="{StaticResource CompactPrimaryButton}"
-                                                        MinHeight="32" Margin="8,0,0,0" Visibility="{Binding CanCommitAndPush, Converter={StaticResource BoolVisibility}}"
-                                                        IsEnabled="{Binding CanCommitAndPush}" Click="CommitAndPushClicked" ToolTip="提交勾选文件并立即推送到远程" />
+                                                        MinHeight="32" Click="CommitClicked" ToolTip="提交到本地 (Ctrl+Enter)">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource CompactButton}">
+                                                            <Setter Property="MinWidth" Value="64" />
+                                                            <Setter Property="Padding" Value="12,0" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding ShowCommitAndPush}" Value="False">
+                                                                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                                                                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                                <Button x:Name="CommitAndPushButton" Grid.Column="1" Style="{StaticResource CompactPrimaryButton}"
+                                                        MinHeight="32" Margin="8,0,0,0" Padding="10,0" HorizontalAlignment="Stretch"
+                                                        Visibility="{Binding ShowCommitAndPush, Converter={StaticResource BoolVisibility}}"
+                                                        IsEnabled="{Binding CanCommitAndPush}" Click="CommitAndPushClicked" ToolTip="{Binding CommitAndPushToolTip}">
+                                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock Text="提交并推送" VerticalAlignment="Center" />
+                                                        <Border x:Name="AutoPushCountdownBadge" Background="#28000000" CornerRadius="9" Padding="6,1" Margin="6,0,0,0"
+                                                                VerticalAlignment="Center" Visibility="{Binding HasNextAutoPushCountdown, Converter={StaticResource BoolVisibility}}">
+                                                            <TextBlock x:Name="AutoPushCountdownText" Text="{Binding NextAutoPushCountdown}" FontSize="11" Foreground="#EEFFFFFF" VerticalAlignment="Center" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Button>
                                             </Grid>
                                         </StackPanel>
                                     </Border>

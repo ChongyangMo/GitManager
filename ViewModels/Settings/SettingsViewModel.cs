@@ -55,6 +55,8 @@ public sealed class SettingsViewModel : ObservableObject
 {
     private readonly MainViewModel _main;
     private readonly bool _initialStartupEnabled;
+    private readonly string _initialRepoUserName;
+    private readonly string _initialRepoUserEmail;
     private string _selectedSectionKey = "General";
     private string _syncFilter = "";
     private string _validationError = "";
@@ -248,6 +250,8 @@ public sealed class SettingsViewModel : ObservableObject
         _gitHubCommitEmail = s.GitHub.CommitEmail;
         _repoUserName = main.UserName;
         _repoUserEmail = main.HasRepository ? main.UserEmail : s.GitHub.CommitEmail;
+        _initialRepoUserName = _repoUserName.Trim();
+        _initialRepoUserEmail = _repoUserEmail.Trim();
 
         // 自动同步
         _autoCommitEnabled = s.AutoUpload.AutoCommitEnabled;
@@ -587,7 +591,7 @@ public sealed class SettingsViewModel : ObservableObject
             _main.DiffChangesOnly = DiffChangesOnly;
             _main.RefreshAutoSyncSchedule();
 
-            if (HasCurrentRepository)
+            if (HasCurrentRepository && (RepoUserName.Trim() != _initialRepoUserName || !string.Equals(repoEmail, _initialRepoUserEmail, StringComparison.Ordinal)))
                 await _main.SaveCurrentRepositoryIdentityAsync(RepoUserName.Trim(), repoEmail);
 
             AppLog.Write("已保存应用设置");

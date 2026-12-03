@@ -9,11 +9,27 @@ namespace GitManager.ViewModels;
 public sealed partial class MainViewModel
 {
     private DispatcherTimer? _autoUploadTimer;
+    private DispatcherTimer? _autoPushCountdownTimer;
+    private DateTime? _nextAutoUploadTickUtc;
+    private string? _autoUploadActiveRoot;
     private Task? _autoUploadScan;
     private readonly Dictionary<string, string> _autoUploadStates = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTime> _autoUploadRetryAt = new(StringComparer.OrdinalIgnoreCase);
+    private string _nextAutoPushCountdown = "";
+    private string _commitAndPushToolTip = "提交勾选文件并立即推送到远程";
+    private string? _cachedLatestWriteRoot;
+    private int _cachedLatestWriteCount;
+    private DateTime _cachedLatestWriteAtUtc;
+    private DateTime? _cachedLatestWriteUtc;
 
     private AutoUploadOptions AutoUpload => Settings.Value.AutoUpload;
+    public string NextAutoPushCountdown
+    {
+        get => _nextAutoPushCountdown;
+        private set { if (Set(ref _nextAutoPushCountdown, value)) Notify(nameof(HasNextAutoPushCountdown)); }
+    }
+    public bool HasNextAutoPushCountdown => _nextAutoPushCountdown.Length > 0;
+    public string CommitAndPushToolTip { get => _commitAndPushToolTip; private set => Set(ref _commitAndPushToolTip, value); }
     public string AutoUploadDescription => $"改动停止 {RepositoryAutoUpload.DescribeQuiet(AutoUpload.QuietSeconds)}后自动提交到本地";
     public string AutoPushDescription => "自动推送本地提交到远程（GitHub / 远程仓库）";
     public string AutoMergeDescription => "自动拉取并合并远程更新";
@@ -96,8 +112,18 @@ public sealed partial class MainViewModel
 
     public void RefreshAutoSyncSchedule()
     {
+        var interval = TimeSpan.FromSeconds(Math.Max(5, AutoUpload.CheckIntervalSeconds));
         if (_autoUploadTimer is not null)
-            _autoUploadTimer.Interval = TimeSpan.FromSeconds(Math.Max(5, AutoUpload.CheckIntervalSeconds));
+        {
+            _autoUploadTimer.Stop();
+            _autoUploadTimer.Interval = interval;
+            _nextAutoUploadTickUtc = DateTime.UtcNow + interval;
+            _autoUploadTimer.Start();
+        }
+        else
+        {
+            _nextAutoUploadTickUtc = DateTime.UtcNow + interval;
+        }
         _autoUploadRetryAt.Clear();
         NotifyAutoUpload();
         if (!_disposed && (AutoUpload.AutoCommitEnabled || AutoUpload.AutoPushEnabled || Settings.Value.AutoMerge.Enabled))
@@ -115,15 +141,125 @@ public sealed partial class MainViewModel
         Notify(nameof(AutoSyncSummaryText));
         Notify(nameof(AutoSyncCompactBadge));
         Notify(nameof(SyncBadgeDetail));
+        UpdateAutoPushCountdown();
     }
 
     private void StartAutoUploadMonitoring()
     {
         if (_disposed || _autoUploadTimer is not null) return;
-        _autoUploadTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(Math.Max(5, AutoUpload.CheckIntervalSeconds)) };
-        _autoUploadTimer.Tick += (_, _) => _ = RunAutoUploadAsync();
+        var interval = TimeSpan.FromSeconds(Math.Max(5, AutoUpload.CheckIntervalSeconds));
+        _autoUploadTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = interval };
+        _autoUploadTimer.Tick += (_, _) =>
+        {
+            _nextAutoUploadTickUtc = DateTime.UtcNow + _autoUploadTimer.Interval;
+            UpdateAutoPushCountdown();
+            _ = RunAutoUploadAsync();
+        };
+        _nextAutoUploadTickUtc = DateTime.UtcNow + interval;
         _autoUploadTimer.Start();
+        UpdateAutoPushCountdown();
         _ = RunAutoUploadAsync();
+    }
+
+    internal void UpdateAutoPushCountdown(DateTime? nowOverrideUtc = null)
+    {
+        if (_disposed) return;
+        const string baseTip = "提交勾选文件并立即推送到远程";
+
+        if (!HasRepository || !HasRemote || IsMerging || !IsAutoPushEnabled
+            || Settings.Value.IgnoredRepositories.Contains(Root, StringComparer.OrdinalIgnoreCase))
+        {
+            NextAutoPushCountdown = "";
+            CommitAndPushToolTip = baseTip;
+            SetAutoPushCountdownTimerRunning(false);
+            return;
+        }
+
+        if (IsRepositoryAutoUploading || (_autoUploadActiveRoot is not null && IsCurrentRepository(_autoUploadActiveRoot)))
+        {
+            NextAutoPushCountdown = "同步中…";
+            CommitAndPushToolTip = "正在自动同步当前仓库，请稍候";
+            SetAutoPushCountdownTimerRunning(false);
+            return;
+        }
+
+        bool hasUncommitted = Changes.Count > 0;
+        if (hasUncommitted && Changes.Any(file => file.IsConflict))
+        {
+            NextAutoPushCountdown = "";
+            CommitAndPushToolTip = baseTip;
+            SetAutoPushCountdownTimerRunning(false);
+            return;
+        }
+
+        int ahead = _versions?.Ahead ?? 0;
+        DateTime now = nowOverrideUtc ?? DateTime.UtcNow;
+        DateTime? latestWrite = hasUncommitted ? ReadCurrentLatestChangeWriteUtc(now) : null;
+        DateTime? retryAt = _autoUploadRetryAt.TryGetValue(Root, out var retry) && retry > now ? retry : null;
+
+        var delay = RepositoryAutoUpload.ComputeNextPushDelay(
+            now,
+            _nextAutoUploadTickUtc,
+            TimeSpan.FromSeconds(Math.Max(5, AutoUpload.CheckIntervalSeconds)),
+            TimeSpan.FromSeconds(Math.Max(0, AutoUpload.QuietSeconds)),
+            latestWrite,
+            retryAt,
+            hasUncommitted,
+            IsAutoCommitEnabled,
+            IsAutoPushEnabled,
+            ahead);
+
+        if (delay is null)
+        {
+            NextAutoPushCountdown = "";
+            CommitAndPushToolTip = baseTip;
+            SetAutoPushCountdownTimerRunning(false);
+            return;
+        }
+
+        NextAutoPushCountdown = RepositoryAutoUpload.FormatCountdown(delay.Value);
+        string detail = RepositoryAutoUpload.FormatCountdownDetail(delay.Value);
+        CommitAndPushToolTip = retryAt is not null
+            ? $"{baseTip}\n上次自动同步未完成，预计 {detail}"
+            : $"{baseTip}\n预计 {detail}";
+        SetAutoPushCountdownTimerRunning(_autoUploadTimer is not null);
+    }
+
+    private DateTime? ReadCurrentLatestChangeWriteUtc(DateTime nowUtc)
+    {
+        if (!HasRepository || Services.Remote.RemoteRepositoryPath.IsRemote(Root)) return null;
+        string root = Root;
+        int count = Changes.Count;
+        // 文件较多时降低磁盘 stat 频率，常规改动直接读取以实时响应编辑器保存。
+        int throttleSeconds = count > 200 ? 5 : 0;
+        if (throttleSeconds > 0
+            && string.Equals(_cachedLatestWriteRoot, root, StringComparison.OrdinalIgnoreCase)
+            && _cachedLatestWriteCount == count
+            && (nowUtc - _cachedLatestWriteAtUtc).TotalSeconds < throttleSeconds)
+            return _cachedLatestWriteUtc;
+
+        DateTime latest = RepositoryAutoUpload.ReadLatestWriteUtc(root, Changes);
+        _cachedLatestWriteRoot = root;
+        _cachedLatestWriteCount = count;
+        _cachedLatestWriteAtUtc = nowUtc;
+        _cachedLatestWriteUtc = latest > DateTime.MinValue ? latest : null;
+        return _cachedLatestWriteUtc;
+    }
+
+    private void SetAutoPushCountdownTimerRunning(bool shouldRun)
+    {
+        if (_disposed) shouldRun = false;
+        if (!shouldRun)
+        {
+            _autoPushCountdownTimer?.Stop();
+            return;
+        }
+        if (_autoPushCountdownTimer is null)
+        {
+            _autoPushCountdownTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+            _autoPushCountdownTimer.Tick += (_, _) => UpdateAutoPushCountdown();
+        }
+        if (!_autoPushCountdownTimer.IsEnabled) _autoPushCountdownTimer.Start();
     }
 
     public Task RunAutoUploadAsync()
@@ -152,7 +288,11 @@ public sealed partial class MainViewModel
                 _autoUploadRetryAt[root] = DateTime.UtcNow.AddMinutes(Math.Max(1, AutoUpload.RetryMinutes));
                 string message = AppLog.Clean(ex.Message);
                 SetAutoUploadState(root, $"{DateTime.Now:MM-dd HH:mm} 未完成：{message}");
-                if (IsCurrentRepository(root) && !IsBusy) Status = "自动同步未完成：" + message;
+                if (IsCurrentRepository(root))
+                {
+                    if (!IsBusy) Status = "自动同步未完成：" + message;
+                    UpdateAutoPushCountdown();
+                }
                 AppLog.Write("自动同步失败：" + root, ex);
             }
         }
@@ -171,31 +311,46 @@ public sealed partial class MainViewModel
         if (!commit && !push && !merge) return;
         bool hasRemote = await RepositoryAutoUpload.HasRemoteAsync(Git, root, token);
         GeneratedCommitMessage? summary = null;
-        if (commit && files.Count > 0)
+        try
         {
-            await Git.EnsureNoOperationAsync(root);
-            summary = await Task.Run(() => new CommitMessageGenerator(Git, Settings).GenerateForCommitAsync(root, files, token), token);
-        }
-        else
-        {
-            if (files.Count > 0 && merge)
+            if (commit && files.Count > 0)
             {
-                SetAutoUploadState(root, "等待提交或处理本地修改后自动合并");
-                if (!push) return;
+                await Git.EnsureNoOperationAsync(root);
+                _autoUploadActiveRoot = root;
+                if (IsCurrentRepository(root)) UpdateAutoPushCountdown();
+                summary = await Task.Run(() => new CommitMessageGenerator(Git, Settings).GenerateForCommitAsync(root, files, token), token);
             }
-            if (!hasRemote) return;
-            if (!push && !merge) return;
-            if (files.Count > 0 && !push) return;
-            bool canMergeNow = merge && files.Count == 0;
-            if (!canMergeNow && await RepositoryPushStatus.ReadAsync(Git, root) == 0) return;
-        }
-        if (_disposed || IsBusy || (!IsAutoCommitEnabledFor(root) && !IsAutoPushEnabledFor(root) && !IsAutoMergeEnabledFor(root))
-            || Settings.Value.IgnoredRepositories.Contains(root, StringComparer.OrdinalIgnoreCase)
-            || IsCurrentRepository(root) && IsGeneratingCommitMessage) return;
+            else
+            {
+                if (files.Count > 0 && merge)
+                {
+                    SetAutoUploadState(root, "等待提交或处理本地修改后自动合并");
+                    if (!push) return;
+                }
+                if (!hasRemote) return;
+                if (!push && !merge) return;
+                if (files.Count > 0 && !push) return;
+                bool canMergeNow = merge && files.Count == 0;
+                if (!canMergeNow && await RepositoryPushStatus.ReadAsync(Git, root) == 0) return;
+                _autoUploadActiveRoot = root;
+                if (IsCurrentRepository(root)) UpdateAutoPushCountdown();
+            }
+            if (_disposed || IsBusy || (!IsAutoCommitEnabledFor(root) && !IsAutoPushEnabledFor(root) && !IsAutoMergeEnabledFor(root))
+                || Settings.Value.IgnoredRepositories.Contains(root, StringComparer.OrdinalIgnoreCase)
+                || IsCurrentRepository(root) && IsGeneratingCommitMessage) return;
 
-        // 生成说明期间可能关闭自动提交，不再提交已读取的工作区改动。
-        if (summary is not null && !IsAutoCommitEnabledFor(root)) return;
-        await WriteAutoUploadAsync(root, files, summary, hasRemote, token);
+            // 生成说明期间可能关闭自动提交，不再提交已读取的工作区改动。
+            if (summary is not null && !IsAutoCommitEnabledFor(root)) return;
+            await WriteAutoUploadAsync(root, files, summary, hasRemote, token);
+        }
+        finally
+        {
+            if (string.Equals(_autoUploadActiveRoot, root, StringComparison.OrdinalIgnoreCase))
+            {
+                _autoUploadActiveRoot = null;
+                if (!_disposed && IsCurrentRepository(root)) UpdateAutoPushCountdown();
+            }
+        }
     }
 
     private void SetAutoUploadState(string root, string text)

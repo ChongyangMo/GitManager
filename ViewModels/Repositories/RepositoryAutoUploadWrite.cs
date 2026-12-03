@@ -15,8 +15,10 @@ public sealed partial class MainViewModel
     {
         Notify(nameof(IsRepositoryAutoUploading));
         Notify(nameof(CanWriteRepository));
+        Notify(nameof(CanCommitAndPush));
         Notify(nameof(CanResolveSelected));
         NotifyBusyFeedback();
+        UpdateAutoPushCountdown();
     }
 
     private async Task WriteAutoUploadAsync(string root, IReadOnlyList<ChangedFile> files, GeneratedCommitMessage? summary, bool hasRemote, CancellationToken token)
