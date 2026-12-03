@@ -64,6 +64,7 @@ internal static partial class Program
             if (args.Length == 1 && args[0] == "--remote-mac") { RunRemoteMacChecksAsync().GetAwaiter().GetResult(); return 0; }
             if (args.Length == 1 && args[0] == "--discovery") { RunDiscoveryChecksAsync().GetAwaiter().GetResult(); return 0; }
             if (args.Length == 1 && args[0] == "--missing-repository") { RunMissingRepositoryChecks(); return 0; }
+            if (args.Length == 1 && args[0] == "--status-modal") { RunStatusModalChecks(); return 0; }
             if (args.Length == 1 && args[0] == "--discover-local") { DiscoverLocalAsync().GetAwaiter().GetResult(); return 0; }
             if (args.Length == 1 && args[0] == "--tray") { RunTrayChecks(); return 0; }
             if (args.Length == 1 && args[0] == "--remote-groups") { RunRemoteGroupChecks(); return 0; }

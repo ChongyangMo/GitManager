@@ -8,7 +8,11 @@
         WindowStartupLocation="CenterScreen" Style="{StaticResource WorkspaceWindow}"
         AllowDrop="True" Drop="RepositoryDropped" KeyDown="WindowKeyDown">
     <Grid views:BusyFeedback.DeferDisabledLook="{Binding IsBusyFeedbackDeferred}">
-        <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="224" />
                 <ColumnDefinition Width="*" />
@@ -400,10 +404,31 @@
             </Grid>
         </Grid>
 
+        <!-- 底部最小化状态条：收起居中弹窗后在窗口底部继续显示进度 -->
+        <Border x:Name="StatusModalDock" Grid.Row="1" Background="{DynamicResource CardBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="14,7"
+                Visibility="{Binding IsStatusDockVisible, Converter={StaticResource BoolVisibility}}" Panel.ZIndex="90">
+            <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Button Content="取消" Style="{StaticResource CompactButton}" Margin="0,0,6,0"
+                            Visibility="{Binding IsGeneratingCommitMessage, Converter={StaticResource BoolVisibility}}"
+                            Click="GenerateSummaryClicked" />
+                    <Button x:Name="RestoreStatusModalButton" Content="展开" Style="{StaticResource CompactQuietButton}"
+                            Click="RestoreStatusModalClicked" ToolTip="恢复居中状态弹窗" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Status}" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextBrush}"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+                    <ProgressBar IsIndeterminate="True" Style="{StaticResource ModalProgressBar}" Width="220"
+                                 Margin="14,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
         <!-- 居中模态状态弹窗：仅在耗时操作或生成提交说明时浮出 -->
-        <Grid x:Name="StatusModalOverlay" Background="#66000000" Visibility="{Binding IsStatusModalVisible, Converter={StaticResource BoolVisibility}}" Panel.ZIndex="100">
+        <Grid x:Name="StatusModalOverlay" Grid.RowSpan="2" Background="#66000000" Visibility="{Binding IsStatusModalVisible, Converter={StaticResource BoolVisibility}}" Panel.ZIndex="100">
             <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                    CornerRadius="12" Padding="26,22" MinWidth="280" MaxWidth="420"
+                    CornerRadius="12" Padding="24,18" MinWidth="296" MaxWidth="420"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.24" Color="#000000" />
@@ -411,10 +436,14 @@
                 <StackPanel>
                     <TextBlock Text="{Binding Status}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
                                HorizontalAlignment="Center" TextAlignment="Center" Foreground="{DynamicResource TextBrush}" />
-                    <ProgressBar IsIndeterminate="True" Style="{StaticResource ModalProgressBar}" Width="228" Margin="0,16,0,0" />
-                    <Button Content="取消" Style="{StaticResource CompactButton}" Margin="0,16,0,0" HorizontalAlignment="Center"
-                            Visibility="{Binding IsGeneratingCommitMessage, Converter={StaticResource BoolVisibility}}"
-                            Click="GenerateSummaryClicked" />
+                    <ProgressBar IsIndeterminate="True" Style="{StaticResource ModalProgressBar}" Width="240" Margin="0,14,0,0" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+                        <Button x:Name="MinimizeStatusModalButton" Content="最小化到底部" Style="{StaticResource CompactQuietButton}"
+                                Click="MinimizeStatusModalClicked" ToolTip="收起到程序底部继续运行" />
+                        <Button Content="取消" Style="{StaticResource CompactButton}" Margin="8,0,0,0"
+                                Visibility="{Binding IsGeneratingCommitMessage, Converter={StaticResource BoolVisibility}}"
+                                Click="GenerateSummaryClicked" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </Grid>

@@ -8,10 +8,29 @@ public sealed partial class MainViewModel
     private static readonly TimeSpan BusyFeedbackDelay = TimeSpan.FromMilliseconds(300);
     private DispatcherTimer? _busyFeedbackTimer;
     private bool _busyFeedbackVisible;
+    private bool _isStatusModalMinimized;
     private bool IsLocked => _busy;
     public bool IsBusyFeedbackDeferred => IsLocked && !_busyFeedbackVisible;
     public bool IsBusyProgressVisible => _busy && _busyFeedbackVisible || _autoUploadWriteRoot is not null;
-    public bool IsStatusModalVisible => (_busy && _busyFeedbackVisible) || IsGeneratingCommitMessage;
+    public bool HasActiveStatusModal => (_busy && _busyFeedbackVisible) || IsGeneratingCommitMessage;
+    public bool IsStatusModalMinimized
+    {
+        get => _isStatusModalMinimized;
+        set
+        {
+            if (value && !HasActiveStatusModal) return;
+            if (Set(ref _isStatusModalMinimized, value)) NotifyStatusModal();
+        }
+    }
+    public bool IsStatusModalVisible => HasActiveStatusModal && !_isStatusModalMinimized;
+    public bool IsStatusDockVisible => HasActiveStatusModal && _isStatusModalMinimized;
+
+    public void MinimizeStatusModal()
+    {
+        if (HasActiveStatusModal) IsStatusModalMinimized = true;
+    }
+
+    public void RestoreStatusModal() => IsStatusModalMinimized = false;
 
     private void UpdateBusyFeedback()
     {
@@ -43,6 +62,20 @@ public sealed partial class MainViewModel
 
     private void NotifyBusyFeedback()
     {
-        Notify(nameof(IsBusyFeedbackDeferred)); Notify(nameof(IsBusyProgressVisible)); Notify(nameof(IsStatusModalVisible));
+        if (!HasActiveStatusModal && _isStatusModalMinimized)
+        {
+            _isStatusModalMinimized = false;
+            Notify(nameof(IsStatusModalMinimized));
+        }
+        Notify(nameof(IsBusyFeedbackDeferred));
+        Notify(nameof(IsBusyProgressVisible));
+        NotifyStatusModal();
+    }
+
+    private void NotifyStatusModal()
+    {
+        Notify(nameof(HasActiveStatusModal));
+        Notify(nameof(IsStatusModalVisible));
+        Notify(nameof(IsStatusDockVisible));
     }
 }

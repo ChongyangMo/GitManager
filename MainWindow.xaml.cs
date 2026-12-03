@@ -186,6 +186,8 @@ public partial class MainWindow : Window
     private async void CommitClicked(object sender, RoutedEventArgs e) => await ViewModel.CommitAsync(pushAfter: false);
     private async void CommitAndPushClicked(object sender, RoutedEventArgs e) => await ViewModel.CommitAsync(pushAfter: true);
     private async void GenerateSummaryClicked(object sender, RoutedEventArgs e) => await ViewModel.GenerateCommitMessageAsync();
+    private void MinimizeStatusModalClicked(object sender, RoutedEventArgs e) => ViewModel.MinimizeStatusModal();
+    private void RestoreStatusModalClicked(object sender, RoutedEventArgs e) => ViewModel.RestoreStatusModal();
     private void SelectAllClicked(object sender, RoutedEventArgs e) { foreach (var file in ViewModel.Changes) file.Selected = true; }
     private void SelectNoneClicked(object sender, RoutedEventArgs e) { foreach (var file in ViewModel.Changes) file.Selected = false; }
     private async void ChangeSelected(object sender, SelectionChangedEventArgs e) { if (!ViewModel.IsBusy) await ViewModel.ShowChangeAsync(); }
