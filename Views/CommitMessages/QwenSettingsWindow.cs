@@ -10,17 +10,18 @@ public sealed class QwenSettingsWindow : FormWindow
     private readonly QwenOptions _previous;
 
     public QwenSettingsWindow(QwenOptions options, ClaudeOptions? claude = null,
-        CodexOptions? codex = null) : base("大模型总结",
+        CodexOptions? codex = null, AntigravityOptions? antigravity = null) : base("大模型总结",
         new("千问接口地址", options.BaseUrl), new("千问模型", options.Model),
         new(HasStoredKey(options) ? "千问 API Key（已保存，留空保留）" : "千问 API Key", required: false, secret: true))
     {
         _previous = options;
         claude ??= new();
         codex ??= new();
+        antigravity ??= new();
         ShowNote("总结顺位", "正在检测本机登录…");
         Loaded += async (_, _) =>
         {
-            try { ShowNote("总结顺位", await SummaryProviderOrder.DescribeAsync(options, claude, default, codex)); }
+            try { ShowNote("总结顺位", await SummaryProviderOrder.DescribeAsync(options, claude, default, codex, antigravity)); }
             catch (Exception ex) { ShowNote("总结顺位", "检测失败：" + AppLog.Clean(ex.Message)); }
         };
         ShowOption("启用大模型总结", options.Enabled);
@@ -31,9 +32,9 @@ public sealed class QwenSettingsWindow : FormWindow
             {
                 var value = Options;
                 _ = value.Endpoint();
-                if (value.Enabled && !SummaryProviderOrder.ClaudeInstalled(claude)
+                if (value.Enabled && !SummaryProviderOrder.AntigravityInstalled(antigravity) && !SummaryProviderOrder.ClaudeInstalled(claude)
                     && !SummaryProviderOrder.CodexInstalled(codex) && string.IsNullOrWhiteSpace(Fields[2].Value) && QwenCredentials.Read(value) is not { Length: > 0 })
-                    return "请登录本机 Claude、Codex，或填写此接口地址对应的千问 API Key。";
+                    return "请登录本机 Antigravity、Claude、Codex，或填写此接口地址对应的千问 API Key。";
                 return null;
             }
             catch (Exception ex) { return AppLog.Clean(ex.Message); }
@@ -59,7 +60,7 @@ public sealed class QwenSettingsWindow : FormWindow
         try
         {
             var dialog = new QwenSettingsWindow(viewModel.Settings.Value.Qwen, viewModel.Settings.Value.Claude,
-                viewModel.Settings.Value.Codex) { Owner = owner };
+                viewModel.Settings.Value.Codex, viewModel.Settings.Value.Antigravity) { Owner = owner };
             if (dialog.ShowDialog() == true) await viewModel.SaveQwenSettingsAsync(dialog.Options, dialog.Fields[2].Value);
             dialog.Fields[2].Value = "";
         }

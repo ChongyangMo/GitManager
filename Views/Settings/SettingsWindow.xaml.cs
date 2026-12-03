@@ -50,6 +50,13 @@ public partial class SettingsWindow : Window
         if (picker.ShowDialog(this) == true) ViewModel.GitExecutablePath = picker.FileName;
     }
 
+    private void BrowseAntigravityClicked(object sender, RoutedEventArgs e)
+    {
+        var picker = new OpenFileDialog { Title = "选择 agy.exe", Filter = "Antigravity CLI (agy.exe)|agy.exe|可执行文件 (*.exe)|*.exe|所有文件|*.*" };
+        if (File.Exists(ViewModel.AntigravityExecutablePath)) picker.InitialDirectory = Path.GetDirectoryName(ViewModel.AntigravityExecutablePath);
+        if (picker.ShowDialog(this) == true) ViewModel.AntigravityExecutablePath = picker.FileName;
+    }
+
     private void BrowseCodexClicked(object sender, RoutedEventArgs e)
     {
         var picker = new OpenFileDialog { Title = "选择 Codex 可执行文件", Filter = "可执行文件 (*.exe;*.cmd)|*.exe;*.cmd|所有文件|*.*" };

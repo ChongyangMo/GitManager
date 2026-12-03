@@ -21,14 +21,15 @@ public sealed class CommitMessageGenerator(GitRepositoryService git, SettingsSto
         var content = await reader.ReadAsync(root, selected, options, token);
         var cache = new CommitSummaryCache(Path.Combine(Path.GetDirectoryName(settings.FilePath)!, "commit-summary-cache"));
         var claude = settings.Value.Claude;
+        string agyKey = CommitSummaryCache.AntigravityKey(root, settings.Value.Antigravity, content);
         string claudeKey = CommitSummaryCache.ClaudeKey(root, claude, content);
         string codexKey = CommitSummaryCache.CodexKey(root, settings.Value.Codex, content);
         string? qwenKey = null;
         try { qwenKey = CommitSummaryCache.Key(root, options, content); }
         catch (InvalidOperationException) { }
-        string? message = cache.Read(claudeKey) ?? cache.Read(codexKey) ?? (qwenKey is null ? null : cache.Read(qwenKey));
+        string? message = cache.Read(agyKey) ?? cache.Read(claudeKey) ?? cache.Read(codexKey) ?? (qwenKey is null ? null : cache.Read(qwenKey));
         bool cached = message is not null;
-        string source = "本地缓存", cacheKey = claudeKey;
+        string source = "本地缓存", cacheKey = agyKey;
         QwenCostEstimate cost = QwenCostEstimate.Local;
         if (!cached)
         {
@@ -36,7 +37,7 @@ public sealed class CommitMessageGenerator(GitRepositoryService git, SettingsSto
             var reply = await CommitBatchSummary.GenerateAsync(content, options.MaxInputCharacters,
                 (text, prompt, cancellation) => provider.GenerateAsync([root], text, cancellation, prompt), token);
             (message, cost, source) = (reply.Message, reply.Cost, reply.Source);
-            cacheKey = source switch { "Claude" => claudeKey, "Codex" => codexKey, _ => qwenKey! };
+            cacheKey = source switch { "Antigravity" => agyKey, "Claude" => claudeKey, "Codex" => codexKey, _ => qwenKey! };
         }
         var current = await reader.ReadAsync(root, selected, options, token);
         if (content.Fingerprint != current.Fingerprint) throw new InvalidOperationException("总结期间文件内容已变化，请重新总结或提交。");

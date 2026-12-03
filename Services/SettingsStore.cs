@@ -21,6 +21,7 @@ public sealed class AppSettings
     public Repositories.AutoMergeOptions AutoMerge { get; set; } = new();
     public ServiceCloud.ServiceCloudOptions ServiceCloud { get; set; } = null!;
     public CommitMessages.QwenOptions Qwen { get; set; } = new();
+    public CommitMessages.AntigravityOptions Antigravity { get; set; } = new();
     public CommitMessages.ClaudeOptions Claude { get; set; } = new();
     public CommitMessages.CodexOptions Codex { get; set; } = new();
     public Remote.RemoteHostsOptions? RemoteHosts { get; set; }
@@ -66,6 +67,7 @@ public sealed class SettingsStore
         Value.AutoMerge ??= new();
         Value.AutoMerge.DisabledRepositories ??= [];
         Value.Qwen ??= new();
+        Value.Antigravity ??= new();
         Value.Claude ??= new();
         Value.Codex ??= new();
         Value.Qwen.PublicGitHosts ??= [];

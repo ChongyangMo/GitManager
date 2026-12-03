@@ -8,6 +8,18 @@ public sealed class PublicModelSummary(GitRepositoryService git, SettingsStore s
     public async Task<PublicModelReply> GenerateAsync(string[] roots, string content, CancellationToken token, string? prompt = null)
     {
         var routing = new RepositorySummaryRouting(git, settings);
+        var antigravity = settings.Value.Antigravity;
+        if (antigravity.Enabled && AntigravityClient.FindExecutable(antigravity) is { } agyExecutable
+            && await AntigravityClient.IsLoggedInAsync(agyExecutable, token))
+        {
+            await routing.EnsureAsync(roots, SummaryModelTarget.PublicModels, token);
+            try
+            {
+                var reply = await AntigravityClient.GenerateAsync(antigravity, agyExecutable, content, token, systemPrompt: prompt);
+                return new(reply.Message, "Antigravity", reply.Cost);
+            }
+            catch (Exception ex) when (CanFallback(ex, token)) { AppLog.Write("Antigravity 总结失败，尝试 Claude：" + AppLog.Clean(ex.Message)); }
+        }
         var claude = settings.Value.Claude;
         if (claude.Enabled && ClaudeClient.FindExecutable() is { } claudeExecutable
             && await ClaudeClient.IsLoggedInAsync(claudeExecutable, token))
@@ -35,7 +47,7 @@ public sealed class PublicModelSummary(GitRepositoryService git, SettingsStore s
         await routing.EnsureAsync(roots, SummaryModelTarget.PublicModels, token);
         token.ThrowIfCancellationRequested();
         var options = settings.Value.Qwen;
-        string key = QwenCredentials.Read(options) ?? throw new InvalidOperationException("外网没有可用的大模型，请登录 Claude、Codex，或在“设置 → 大模型总结”中填写千问 API Key。");
+        string key = QwenCredentials.Read(options) ?? throw new InvalidOperationException("外网没有可用的大模型，请登录 Antigravity、Claude、Codex，或在“设置 → AI 总结”中填写千问 API Key。");
         var qwen = await QwenClient.GenerateAsync(options, key, content, token, prompt);
         return new(qwen.Message, "千问", qwen.Cost);
     }

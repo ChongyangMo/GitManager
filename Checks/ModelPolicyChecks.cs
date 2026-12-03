@@ -20,11 +20,13 @@ internal static partial class Program
             try
             {
                 var settings = new SettingsStore();
-                string note = await SummaryProviderOrder.DescribeAsync(settings.Value.Qwen, settings.Value.Claude, default, settings.Value.Codex);
-                Check(note.Contains("内网：本地规则") && note.Contains("外网：Claude") && note.IndexOf("Codex", StringComparison.Ordinal) > note.IndexOf("Claude", StringComparison.Ordinal)
+                string note = await SummaryProviderOrder.DescribeAsync(settings.Value.Qwen, settings.Value.Claude, default, settings.Value.Codex, settings.Value.Antigravity);
+                Check(note.Contains("内网：本地规则") && note.Contains("外网：Antigravity")
+                    && note.IndexOf("Claude", StringComparison.Ordinal) > note.IndexOf("Antigravity", StringComparison.Ordinal)
+                    && note.IndexOf("Codex", StringComparison.Ordinal) > note.IndexOf("Claude", StringComparison.Ordinal)
                     && note.IndexOf("千问", StringComparison.Ordinal) > note.IndexOf("Codex", StringComparison.Ordinal), "真实设置同时显示内网规则和外网模型顺位");
                 Console.WriteLine(note);
-                var window = new QwenSettingsWindow(settings.Value.Qwen, settings.Value.Claude, settings.Value.Codex)
+                var window = new QwenSettingsWindow(settings.Value.Qwen, settings.Value.Claude, settings.Value.Codex, settings.Value.Antigravity)
                 {
                     ShowInTaskbar = false, ShowActivated = false, Left = -30000, Top = -30000,
                     WindowStartupLocation = WindowStartupLocation.Manual

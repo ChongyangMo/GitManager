@@ -83,6 +83,10 @@ public sealed class SettingsViewModel : ObservableObject
 
     // AI 总结
     private bool _aiEnabled;
+    private bool _antigravityEnabled;
+    private string _antigravityModel;
+    private string _antigravityExecutablePath;
+    private string _antigravityTimeoutSeconds;
     private bool _claudeEnabled;
     private string _claudeModel;
     private string _claudeTimeoutSeconds;
@@ -126,6 +130,7 @@ public sealed class SettingsViewModel : ObservableObject
     public ObservableCollection<RemoteHostRow> RemoteHosts { get; } = [];
 
     public IReadOnlyList<string> ReasoningEfforts { get; } = ["low", "medium", "high", "xhigh", "max"];
+    public ObservableCollection<string> AntigravityModels { get; } = ["gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-high", "gemini-4-carbon-low", "gemini-4-neon-low"];
     public bool HasCurrentRepository => _main.HasRepository;
     public string CurrentRepositoryName => _main.Repository?.Name ?? "";
     public string CurrentRepositoryIdentityTitle => HasCurrentRepository ? $"当前仓库提交身份（{CurrentRepositoryName}）" : "";
@@ -187,6 +192,10 @@ public sealed class SettingsViewModel : ObservableObject
 
     // AI 总结属性
     public bool AiEnabled { get => _aiEnabled; set { if (Set(ref _aiEnabled, value)) UpdateNavSummaries(); } }
+    public bool AntigravityEnabled { get => _antigravityEnabled; set { if (Set(ref _antigravityEnabled, value)) UpdateNavSummaries(); } }
+    public string AntigravityModel { get => _antigravityModel; set => Set(ref _antigravityModel, value); }
+    public string AntigravityExecutablePath { get => _antigravityExecutablePath; set => Set(ref _antigravityExecutablePath, value); }
+    public string AntigravityTimeoutSeconds { get => _antigravityTimeoutSeconds; set => Set(ref _antigravityTimeoutSeconds, value); }
     public bool ClaudeEnabled { get => _claudeEnabled; set { if (Set(ref _claudeEnabled, value)) UpdateNavSummaries(); } }
     public string ClaudeModel { get => _claudeModel; set => Set(ref _claudeModel, value); }
     public string ClaudeTimeoutSeconds { get => _claudeTimeoutSeconds; set => Set(ref _claudeTimeoutSeconds, value); }
@@ -269,6 +278,11 @@ public sealed class SettingsViewModel : ObservableObject
 
         // AI 总结
         _aiEnabled = s.Qwen.Enabled;
+        _antigravityEnabled = s.Antigravity.Enabled;
+        _antigravityModel = string.IsNullOrWhiteSpace(s.Antigravity.Model) ? "gemini-4-hydrogen-low" : s.Antigravity.Model;
+        if (!AntigravityModels.Contains(_antigravityModel)) AntigravityModels.Insert(0, _antigravityModel);
+        _antigravityExecutablePath = s.Antigravity.ExecutablePath;
+        _antigravityTimeoutSeconds = s.Antigravity.TimeoutSeconds.ToString();
         _claudeEnabled = s.Claude.Enabled;
         _claudeModel = s.Claude.Model;
         _claudeTimeoutSeconds = s.Claude.TimeoutSeconds.ToString();
@@ -332,7 +346,7 @@ public sealed class SettingsViewModel : ObservableObject
 
         NavItems[2].Summary = !AiEnabled
             ? "已关闭（本地规则）"
-            : string.Join(" → ", new[] { ClaudeEnabled ? "Claude" : null, CodexEnabled ? "Codex" : null, "千问" }.Where(x => x is not null));
+            : string.Join(" → ", new[] { AntigravityEnabled ? "Antigravity" : null, ClaudeEnabled ? "Claude" : null, CodexEnabled ? "Codex" : null, "千问" }.Where(x => x is not null));
 
         NavItems[3].Summary = GitHubAutoCreate ? "GitHub 自动建仓开" : "GitHub 手动建仓";
         NavItems[4].Summary = $"发现{(DiscoveryEnabled ? "开" : "关")} · 远端 {(RemoteHostsEnabled ? RemoteHosts.Count(h => h.Enabled) : 0)} 台";
@@ -398,9 +412,10 @@ public sealed class SettingsViewModel : ObservableObject
         try
         {
             var qwen = BuildDraftQwenOptions();
+            var antigravity = new AntigravityOptions { Enabled = AntigravityEnabled, Model = AntigravityModel.Trim(), ExecutablePath = AntigravityExecutablePath.Trim(), TimeoutSeconds = ParseOr(AntigravityTimeoutSeconds, 90) };
             var claude = new ClaudeOptions { Enabled = ClaudeEnabled, Model = ClaudeModel.Trim(), TimeoutSeconds = ParseOr(ClaudeTimeoutSeconds, 90) };
             var codex = new CodexOptions { Enabled = CodexEnabled, Model = CodexModel.Trim(), ReasoningEffort = CodexReasoningEffort, ExecutablePath = CodexExecutablePath.Trim(), TimeoutSeconds = ParseOr(CodexTimeoutSeconds, 90) };
-            ProviderOrderSummary = await SummaryProviderOrder.DescribeAsync(qwen, claude, token, codex);
+            ProviderOrderSummary = await SummaryProviderOrder.DescribeAsync(qwen, claude, token, codex, antigravity);
         }
         catch (Exception ex)
         {
@@ -448,6 +463,16 @@ public sealed class SettingsViewModel : ObservableObject
             int checkInterval = ParseRange(CheckIntervalSeconds, 5, 3600, "后台扫描间隔");
             int retryMinutes = ParseRange(RetryMinutes, 1, 1440, "失败重试等待");
 
+            int agyTimeout = ParseRange(AntigravityTimeoutSeconds, 10, 600, "Antigravity 超时");
+            var antigravity = new AntigravityOptions
+            {
+                Enabled = AntigravityEnabled,
+                ExecutablePath = AntigravityExecutablePath.Trim(),
+                Model = AntigravityModel.Trim(),
+                TimeoutSeconds = agyTimeout
+            };
+            if (antigravity.Enabled) antigravity.Validate();
+
             int claudeTimeout = ParseRange(ClaudeTimeoutSeconds, 10, 600, "Claude 超时");
             if (ClaudeEnabled && string.IsNullOrWhiteSpace(ClaudeModel))
                 throw new InvalidOperationException("请填写 Claude 模型名称。");
@@ -492,9 +517,9 @@ public sealed class SettingsViewModel : ObservableObject
                 _hasStoredQwenKey = true;
             }
             var claude = new ClaudeOptions { Enabled = ClaudeEnabled, Model = ClaudeModel.Trim(), TimeoutSeconds = claudeTimeout };
-            if (qwen.Enabled && !SummaryProviderOrder.ClaudeInstalled(claude) && !SummaryProviderOrder.CodexInstalled(codex)
+            if (qwen.Enabled && !SummaryProviderOrder.AntigravityInstalled(antigravity) && !SummaryProviderOrder.ClaudeInstalled(claude) && !SummaryProviderOrder.CodexInstalled(codex)
                 && QwenCredentials.Read(qwen) is not { Length: > 0 })
-                throw new InvalidOperationException("已启用大模型总结，但未检测到 Claude/Codex 且未配置千问 API Key。");
+                throw new InvalidOperationException("已启用大模型总结，但未检测到 Antigravity/Claude/Codex 且未配置千问 API Key。");
 
             // 开机自启动
             if (StartupAvailable && StartupEnabled != _initialStartupEnabled)
@@ -519,6 +544,7 @@ public sealed class SettingsViewModel : ObservableObject
                 _main.ApplyRepositoryAutoSync(row.Path, row.AutoCommit, row.AutoPush, row.AutoMerge, save: false);
 
             // AI
+            s.Antigravity = antigravity;
             s.Claude = claude;
             s.Codex = codex;
             s.Qwen = qwen;
