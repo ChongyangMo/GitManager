@@ -11,13 +11,25 @@ public sealed partial class MainViewModel
     private Task? _workspaceWarmupTask;
     private long _workspaceGeneration;
     private bool _workspaceLoading, _workspaceRefreshing, _refreshAfterOperation, _warmingWorkspaces;
+    private string _workspaceLoadError = "";
     public bool IsWorkspaceLoading => _workspaceLoading;
     public bool IsWorkspaceRefreshing => _workspaceRefreshing;
+    public string WorkspaceLoadError => _workspaceLoadError;
+    public bool HasWorkspaceLoadError => _workspaceLoadError.Length > 0;
 
     private void SetWorkspaceLoading(bool value)
     {
         _workspaceLoading = value;
         Notify(nameof(IsWorkspaceLoading)); Notify(nameof(CanOperate)); Notify(nameof(CanWriteRepository)); UpdateBusyFeedback();
+    }
+
+    private void SetWorkspaceLoadError(string message)
+    {
+        string normalized = message?.Trim() ?? "";
+        if (!Set(ref _workspaceLoadError, normalized, nameof(WorkspaceLoadError))) return;
+        Notify(nameof(HasWorkspaceLoadError));
+        Notify(nameof(CanOperate));
+        Notify(nameof(CanWriteRepository));
     }
 
     public Task OpenRepositoryAsync(string path)
@@ -43,11 +55,13 @@ public sealed partial class MainViewModel
                 // 切换仓库时智能落脚：有未提交改动进改动页，否则看本地历史。
                 int smartTab = cached.Content.Snapshot.Changes.Count > 0 ? ChangesTab : HistoryTab;
                 ApplyWorkspace(cached, smartTab);
+                SetWorkspaceLoadError("");
                 SetWorkspaceLoading(false);
             }
             else
             {
                 ClearWorkspace();
+                SetWorkspaceLoadError("");
                 SetWorkspaceLoading(true);
             }
             Settings.Value.LastRepository = bookmark.Path;
@@ -56,8 +70,10 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex)
         {
-            SetWorkspaceLoading(true);
-            Status = AppLog.Clean(ex.Message);
+            string message = AppLog.Clean(ex.Message);
+            SetWorkspaceLoading(false);
+            SetWorkspaceLoadError(message);
+            Status = message;
             AppLog.Write("切换仓库失败", ex);
             return Task.CompletedTask;
         }
@@ -99,12 +115,31 @@ public sealed partial class MainViewModel
         }
     }
 
+    public Task RetryLoadWorkspaceAsync()
+    {
+        if (_disposed || IsBusy || !HasRepository) return Task.CompletedTask;
+        if (Repository is { } bookmark && Services.Repositories.RepositoryPaths.IsMissingLocalDirectory(bookmark.Path))
+        {
+            PruneMissingLocalRepositories();
+            if (!HasRepository && Repositories.FirstOrDefault() is { } next) return OpenRepositoryAsync(next.Path);
+            return Task.CompletedTask;
+        }
+        StartWorkspaceRefresh(fetchAfter: true);
+        return _workspaceRefreshTask ?? Task.CompletedTask;
+    }
+
     private void StartWorkspaceRefresh(bool fetchAfter)
     {
         if (_disposed || !HasRepository) return;
         long generation = ++_workspaceGeneration;
         string root = Root;
-        var selection = _snapshotRoot == root ? CaptureWorkspaceSelection() : new WorkspaceSelection();
+        bool hasLoadedSnapshot = string.Equals(_snapshotRoot, root, StringComparison.OrdinalIgnoreCase);
+        if (!hasLoadedSnapshot)
+        {
+            SetWorkspaceLoadError("");
+            SetWorkspaceLoading(true);
+        }
+        var selection = hasLoadedSnapshot ? CaptureWorkspaceSelection() : new WorkspaceSelection();
         _workspaceRefreshing = true;
         _workspaceRefreshTask = RefreshWorkspaceInBackgroundAsync(root, generation, GetWorkspaceRead(root, selection), fetchAfter);
         if (_workspaceLoading) _ = LoadWorkspacePreviewAsync(root, generation);
@@ -123,6 +158,7 @@ public sealed partial class MainViewModel
             try
             {
                 ApplyWorkspace(new(content, CommitMessage, UncheckedChangePaths()));
+                SetWorkspaceLoadError("");
                 SetWorkspaceLoading(false);
                 CacheCurrentWorkspace();
                 Status = "就绪";
@@ -134,9 +170,15 @@ public sealed partial class MainViewModel
         catch (Exception ex)
         {
             if (_disposed || generation != _workspaceGeneration || Repository?.Path != root) return;
-            // 刷新失败时保留已经显示的页面，错误通过状态栏呈现。
-            Status = AppLog.Clean(ex.Message);
+            string message = AppLog.Clean(ex.Message);
+            // 已有画面时保留已显示的页面，错误通过状态栏呈现；首次加载失败则退出加载遮罩并明确展示失败原因。
+            Status = message;
             AppLog.Write("后台读取仓库失败", ex);
+            if (_workspaceLoading)
+            {
+                SetWorkspaceLoadError(message);
+                SetWorkspaceLoading(false);
+            }
         }
         finally
         {
@@ -175,6 +217,7 @@ public sealed partial class MainViewModel
             {
                 if (_disposed) break;
                 if (Repository?.Path == bookmark.Path || _workspaceCache.ContainsKey(bookmark.Path)) continue;
+                if (Services.Repositories.RepositoryPaths.IsMissingLocalDirectory(bookmark.Path)) continue;
                 try
                 {
                     var content = await GetWorkspaceRead(bookmark.Path, new());

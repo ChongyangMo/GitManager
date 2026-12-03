@@ -8,6 +8,7 @@ public sealed partial class MainViewModel
 {
     private async Task RefreshRepositoryNameAsync(RepositoryBookmark bookmark)
     {
+        if (RepositoryPaths.IsMissingLocalDirectory(bookmark.Path)) return;
         try
         {
             var cloud = Settings.Value.ServiceCloud;

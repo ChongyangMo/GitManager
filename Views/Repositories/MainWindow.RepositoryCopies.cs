@@ -105,4 +105,13 @@ public partial class MainWindow
         if (sender is MenuItem { CommandParameter: RepositoryBookmark bookmark })
             await ViewModel.RemoveRepositoryCopyAsync(bookmark, false);
     }
+
+    private async void RetryLoadWorkspaceClicked(object sender, RoutedEventArgs e)
+        => await ViewModel.RetryLoadWorkspaceAsync();
+
+    private async void RemoveCurrentRepositoryRecordClicked(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Repository is { } bookmark)
+            await ViewModel.RemoveRepositoryCopyAsync(bookmark, false);
+    }
 }

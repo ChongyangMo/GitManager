@@ -30,6 +30,8 @@ public sealed partial class MainViewModel
         while (IsBusy && !_disposed) await Task.Delay(50, _lifetimeCancellation.Token);
         if (_disposed) return;
 
+        bool prunedCurrent = PruneMissingLocalRepositories();
+
         bool hostsChanged = false;
         foreach (var announced in remoteResult.AnnouncedHosts)
         {
@@ -58,6 +60,8 @@ public sealed partial class MainViewModel
         if (additions.Length == 0)
         {
             if (hostsChanged) Settings.Save();
+            if (prunedCurrent && !HasRepository && !IsBusy && Repositories.FirstOrDefault() is { } fallback)
+                await OpenRepositoryAsync(fallback.Path);
             return;
         }
         List<string> previous = Settings.Value.Repositories;
@@ -75,6 +79,56 @@ public sealed partial class MainViewModel
         AppLog.Write(remoteCount > 0
             ? $"已自动加入 {localCount} 个本地仓库、{remoteCount} 个远端仓库"
             : $"已自动加入 {localCount} 个本地仓库");
+        if (prunedCurrent && !HasRepository && !IsBusy && Repositories.FirstOrDefault() is { } next)
+            await OpenRepositoryAsync(next.Path);
+    }
+
+    private bool PruneMissingLocalRepositories()
+    {
+        var missing = Repositories.Where(item => RepositoryPaths.IsMissingLocalDirectory(item.Path)).ToArray();
+        bool lastMissing = Settings.Value.LastRepository is { Length: > 0 } last && RepositoryPaths.IsMissingLocalDirectory(last);
+        if (missing.Length == 0 && !lastMissing) return false;
+
+        bool prunedCurrent = false;
+        var previousRepositories = Settings.Value.Repositories;
+        string? previousLast = Settings.Value.LastRepository;
+        var missingPaths = missing.Select(item => item.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var remaining = Repositories.Where(item => !missingPaths.Contains(item.Path)).ToArray();
+
+        Settings.Value.Repositories = remaining.Select(item => item.Path).ToList();
+        if (lastMissing || (Settings.Value.LastRepository is { } currentLast && missingPaths.Contains(currentLast)))
+            Settings.Value.LastRepository = remaining.FirstOrDefault()?.Path;
+        try { Settings.Save(); }
+        catch (Exception ex)
+        {
+            Settings.Value.Repositories = previousRepositories;
+            Settings.Value.LastRepository = previousLast;
+            AppLog.Write("清理失效仓库记录时保存配置失败", ex);
+            return false;
+        }
+
+        foreach (var bookmark in missing)
+        {
+            _workspaceCache.Remove(bookmark.Path);
+            _workspaceReads.Remove(bookmark.Path);
+            if (Repository == bookmark)
+            {
+                prunedCurrent = true;
+                CancelCommitSummary();
+                _backgroundFetchCancellation?.Cancel();
+                _workspaceGeneration++;
+                Repository = null;
+                ClearWorkspace();
+                SetWorkspaceLoading(false);
+                SetWorkspaceLoadError("");
+                _fetchAfterOperation = _refreshAfterOperation = false;
+            }
+            Repositories.Remove(bookmark);
+        }
+
+        if (missing.Length > 0)
+            AppLog.Write($"已自动清理 {missing.Length} 个已不存在的本地仓库记录：" + string.Join("、", missing.Select(item => item.Path)));
+        return prunedCurrent;
     }
 
     public Task DiscoverRepositoriesAsync(bool showStatus = true)

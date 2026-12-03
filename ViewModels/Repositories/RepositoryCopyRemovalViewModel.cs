@@ -55,6 +55,8 @@ public sealed partial class MainViewModel
                 CancelCommitSummary();
                 Repository = null;
                 ClearWorkspace();
+                SetWorkspaceLoading(false);
+                SetWorkspaceLoadError("");
                 _fetchAfterOperation = _refreshAfterOperation = false;
             }
             Repositories.Remove(bookmark);

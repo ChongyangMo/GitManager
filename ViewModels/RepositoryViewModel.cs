@@ -21,6 +21,7 @@ public sealed partial class MainViewModel
         Settings.Value.LastRepository = root;
         SaveBookmarks();
         await RefreshCoreAsync();
+        SetWorkspaceLoadError("");
         SetWorkspaceLoading(false);
         _fetchAfterOperation = true;
         _ = PreloadRepositoriesAsync();
@@ -40,6 +41,7 @@ public sealed partial class MainViewModel
         bool sameRepository = string.Equals(_snapshotRoot, Root, StringComparison.OrdinalIgnoreCase);
         var content = await GetWorkspaceRead(Root, sameRepository ? CaptureWorkspaceSelection() : new());
         ApplyWorkspace(new(content, CommitMessage, sameRepository ? UncheckedChangePaths() : []));
+        SetWorkspaceLoadError("");
         SetWorkspaceLoading(false);
         _refreshAfterOperation = false;
     }

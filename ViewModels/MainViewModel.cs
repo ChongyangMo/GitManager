@@ -32,7 +32,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsBusy { get => _busy; private set { Set(ref _busy, value); Notify(nameof(IsIdle)); Notify(nameof(CanOperate)); Notify(nameof(CanWriteRepository)); Notify(nameof(CanCommitAndPush)); UpdateBusyFeedback(); } }
     public bool IsIdle => !IsBusy;
     public bool HasRepository => Repository is not null;
-    public bool CanOperate => HasRepository && IsIdle && !_workspaceLoading;
+    public bool CanOperate => HasRepository && IsIdle && !_workspaceLoading && !HasWorkspaceLoadError;
     public string Root => Repository?.Path ?? throw new InvalidOperationException("请先选择仓库。");
     public RepositoryBookmark? Repository { get => _repository; private set { if (Set(ref _repository, value)) SetSummaryCost(null); Notify(nameof(HasRepository)); Notify(nameof(CanOperate)); NotifyAutoUpload(); NotifyAutoUploadActivity(); } }
     public string Status { get => _status; private set => Set(ref _status, value); }

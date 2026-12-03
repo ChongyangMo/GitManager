@@ -35,6 +35,22 @@ public static class RepositoryPaths
         }
     }
 
+    public static bool IsMissingLocalDirectory(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || Remote.RemoteRepositoryPath.IsRemote(path)) return false;
+        try
+        {
+            string fullPath = RepositoryDiscovery.Normalize(path);
+            if (fullPath.StartsWith(@"\\", StringComparison.Ordinal)) return false;
+            string? root = Path.GetPathRoot(fullPath);
+            return !string.IsNullOrWhiteSpace(root) && Directory.Exists(root) && !Directory.Exists(fullPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
     public static bool Refresh(AppSettings settings)
     {
         var repositories = settings.Repositories.Select(Actual).Distinct(StringComparer.OrdinalIgnoreCase).ToList();

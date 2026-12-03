@@ -41,6 +41,12 @@ public sealed partial class MainViewModel
         foreach (var bookmark in Repositories.ToArray())
         {
             if (_disposed) return;
+            if (RepositoryPaths.IsMissingLocalDirectory(bookmark.Path))
+            {
+                bookmark.UpdatePendingPushCount(null);
+                bookmark.UpdateUncommittedCount(0);
+                continue;
+            }
             long revision = _repositoryPushRevisions.GetValueOrDefault(bookmark.Path);
             try
             {

@@ -12,6 +12,8 @@ public sealed partial class MainViewModel
 
     private async Task InitializeWorkspaceAsync(string? repository)
     {
+        // 启动时先清理已从本机磁盘删除的失效仓库记录，避免首屏打开不存在的目录。
+        PruneMissingLocalRepositories();
         // 首屏先完成已保存仓库的读取，避免目录扫描状态覆盖仓库加载状态；扫描随后在后台执行。
         string? path = repository ?? Settings.Value.LastRepository ?? Repositories.FirstOrDefault()?.Path;
         Task? workspace = null;
