@@ -83,4 +83,13 @@ public sealed partial class MainViewModel
             await RefreshCoreAsync();
         }
     });
+
+    public Task SaveCurrentRepositoryIdentityAsync(string name, string email) => ExecuteAsync("正在更新本仓库提交身份", async () =>
+    {
+        if (!HasRepository) return;
+        UserName = name;
+        UserEmail = email;
+        await Git.SaveIdentityAsync(Root, name, email);
+        await RefreshCoreAsync();
+    });
 }

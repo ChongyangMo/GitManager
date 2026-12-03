@@ -65,6 +65,8 @@ public sealed partial class MainViewModel
             if (_versions?.Target is { } target) parts.Add($"远程 {target.Display}" + (_versions.RemoteHead is { } remote ? $" · {remote.ShortHash}" : ""));
             parts.Add(SyncStateText);
             parts.Add(FetchStateText);
+            if (AutoSyncSummaryText.Length > 0) parts.Add(AutoSyncSummaryText);
+            if (AutoUploadStatus.Length > 0) parts.Add("最近自动同步：" + AutoUploadStatus);
             if (FetchError.Length > 0) parts.Add(FetchError);
             return string.Join("\n", parts);
         }

@@ -52,6 +52,24 @@ public partial class MainWindow
         compare.Click += async (_, _) => await ViewModel.CompareHeadsAsync();
         menu.Items.Add(compare);
 
+        menu.Items.Add(new Separator());
+
+        var autoCommitItem = new MenuItem { Header = "本仓自动提交到本地", IsCheckable = true, IsChecked = ViewModel.IsAutoCommitEnabled };
+        autoCommitItem.Click += (_, _) => ViewModel.IsAutoCommitEnabled = autoCommitItem.IsChecked;
+        menu.Items.Add(autoCommitItem);
+
+        var autoPushItem = new MenuItem { Header = "本仓自动推送到远程", IsCheckable = true, IsChecked = ViewModel.IsAutoPushEnabled };
+        autoPushItem.Click += (_, _) => ViewModel.IsAutoPushEnabled = autoPushItem.IsChecked;
+        menu.Items.Add(autoPushItem);
+
+        var autoMergeItem = new MenuItem { Header = "本仓自动拉取合并", IsCheckable = true, IsChecked = ViewModel.IsAutoMergeEnabled };
+        autoMergeItem.Click += (_, _) => ViewModel.IsAutoMergeEnabled = autoMergeItem.IsChecked;
+        menu.Items.Add(autoMergeItem);
+
+        var syncSettings = new MenuItem { Header = "自动同步设置…" };
+        syncSettings.Click += (_, _) => OpenSettingsWindow("Sync");
+        menu.Items.Add(syncSettings);
+
         menu.PlacementTarget = button;
         menu.IsOpen = true;
     }
@@ -111,6 +129,10 @@ public partial class MainWindow
         details.Click += (_, _) => OpenRepositoryDetailsWindow();
         menu.Items.Add(details);
 
+        var openSyncSettings = new MenuItem { Header = "全局自动同步设置…" };
+        openSyncSettings.Click += (_, _) => OpenSettingsWindow("Sync");
+        menu.Items.Add(openSyncSettings);
+
         if (ViewModel.Repository is { IsRemote: false })
         {
             var delete = new MenuItem { Header = "删除仓库（移到回收站）…" };
@@ -139,7 +161,8 @@ public partial class MainWindow
             async () =>
             {
                 if (ViewModel.Repository is { } repo) await DeleteRepositoryAsync(repo);
-            })
+            },
+            () => OpenSettingsWindow("Sync"))
         { Owner = this };
         window.ShowDialog();
     }

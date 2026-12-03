@@ -61,6 +61,8 @@ public sealed class SettingsStore
         Value.AutoUpload ??= new();
         Value.AutoUpload.Repositories ??= [];
         Value.AutoUpload.DisabledRepositories ??= [];
+        Value.AutoUpload.PushDisabledRepositories ??= [];
+        Value.AutoUpload.PushEnabledRepositories ??= [];
         Value.AutoMerge ??= new();
         Value.AutoMerge.DisabledRepositories ??= [];
         Value.Qwen ??= new();

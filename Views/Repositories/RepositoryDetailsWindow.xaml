@@ -63,8 +63,13 @@
             <!-- 自动同步开关 -->
             <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14,12">
                 <StackPanel>
-                    <CheckBox Content="{Binding AutoUploadDescription}" IsChecked="{Binding IsAutoUploadEnabled}" />
-                    <CheckBox Content="自动合并远程更新" IsChecked="{Binding IsAutoMergeEnabled}" Margin="0,10,0,0" />
+                    <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Content="全部仓库与全局设置…" Style="{StaticResource CompactQuietButton}" MinHeight="24" Padding="6,0" Click="OpenSyncSettingsClicked" />
+                        <TextBlock Text="本仓库自动同步" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <CheckBox Content="{Binding AutoUploadDescription}" IsChecked="{Binding IsAutoCommitEnabled}" />
+                    <CheckBox Content="{Binding AutoPushDescription}" IsChecked="{Binding IsAutoPushEnabled}" Margin="0,9,0,0" />
+                    <CheckBox Content="{Binding AutoMergeDescription}" IsChecked="{Binding IsAutoMergeEnabled}" Margin="0,9,0,0" />
                     <TextBlock Text="{Binding AutoUploadStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,8,0,0">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">

@@ -13,23 +13,28 @@ public partial class RepositoryDetailsWindow : Window
     private readonly Func<Task> _editRemote;
     private readonly Func<Task> _toggleVisibility;
     private readonly Func<Task> _deleteRepository;
+    private readonly Action? _openSyncSettings;
 
     public RepositoryDetailsWindow(
         MainViewModel viewModel,
         Func<Task> openFolder,
         Func<Task> editRemote,
         Func<Task> toggleVisibility,
-        Func<Task> deleteRepository)
+        Func<Task> deleteRepository,
+        Action? openSyncSettings = null)
     {
         _viewModel = viewModel;
         _openFolder = openFolder;
         _editRemote = editRemote;
         _toggleVisibility = toggleVisibility;
         _deleteRepository = deleteRepository;
+        _openSyncSettings = openSyncSettings;
         InitializeComponent();
         DataContext = viewModel;
         ThemeService.Attach(this, "PageBrush");
     }
+
+    private void OpenSyncSettingsClicked(object sender, RoutedEventArgs e) => _openSyncSettings?.Invoke();
 
     private async void OpenFolderClicked(object sender, RoutedEventArgs e) => await _openFolder();
 

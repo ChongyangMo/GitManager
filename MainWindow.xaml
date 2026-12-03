@@ -41,9 +41,12 @@
                         <TextBox x:Name="RepositorySearchBox" Text="{Binding RepositorySearchText, UpdateSourceTrigger=PropertyChanged}" Tag="搜索仓库" Height="28" FontSize="12" TextChanged="RepositorySearchChanged" />
                     </StackPanel>
 
-                    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,7">
+                    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="8,7">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="{Binding ThemeToggleLabel}" Style="{StaticResource CompactQuietButton}" Click="ToggleThemeClicked" ToolTip="切换深浅主题" />
+                            <Button DockPanel.Dock="Right" Content="{Binding AutoSyncCompactBadge}" Style="{StaticResource CompactQuietButton}"
+                                    Foreground="{DynamicResource MutedBrush}" FontSize="11" Padding="6,0" Margin="0,0,2,0"
+                                    Click="AutoSyncSettingsClicked" ToolTip="点击查看或管理自动提交、自动推送、自动拉取设置" />
                             <Button Content="设置" Style="{StaticResource CompactQuietButton}" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch" Click="SettingsClicked" />
                         </DockPanel>
                     </Border>
