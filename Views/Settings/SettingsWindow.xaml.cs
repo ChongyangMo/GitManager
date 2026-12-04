@@ -27,9 +27,9 @@ public partial class SettingsWindow : Window
         DataContext = ViewModel;
         ThemeService.Attach(this, "CardBrush");
         Loaded += async (_, _) => await ViewModel.RefreshProviderOrderAsync();
-        Loaded += (_, _) => _ = InitializeGitHubPermissionsAsync();
+        Loaded += (_, _) => InitializeGitHubPermissions();
         Closed += (_, _) => { _closed = true; CloseGitHubPermissions(); };
-        NavList.SelectionChanged += (_, _) => { ContentScroll.ScrollToTop(); _ = InitializeGitHubPermissionsAsync(); };
+        NavList.SelectionChanged += (_, _) => ContentScroll.ScrollToTop();
     }
 
     private async void SaveClicked(object sender, RoutedEventArgs e)

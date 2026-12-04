@@ -148,13 +148,11 @@ internal static partial class Program
 
         window.ViewModel.SelectedSectionKey = "Services";
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-        var githubRepository = (TextBox)window.FindName("GitHubPermissionRepositoryBox");
         var githubToken = (PasswordBox)window.FindName("GitHubManagementTokenBox");
         var saveGitHubToken = (Button)window.FindName("SaveGitHubManagementTokenButton");
-        var shareGitHubToken = (CheckBox)window.FindName("ShareGitHubManagementTokenBox");
-        Check(githubRepository.IsVisible && githubToken.IsVisible && githubToken.Password.Length == 0 && !saveGitHubToken.IsEnabled,
-            "GitHub 设置可选择仓库并管理令牌，已保存的密码不会显示在输入框");
-        Check(shareGitHubToken.IsVisible && shareGitHubToken.IsChecked == false, "同一所有者共用令牌由用户选择");
+        Check(githubToken.IsVisible && githubToken.Password.Length == 0 && !saveGitHubToken.IsEnabled
+            && window.FindName("GitHubPermissionRepositoryBox") is null && window.FindName("ShareGitHubManagementTokenBox") is null,
+            "GitHub 设置只需填写一个通用令牌，已保存的令牌不会显示在输入框");
 
         ThemeService.Apply("Light");
         window.ViewModel.SelectedSectionKey = "Sync";

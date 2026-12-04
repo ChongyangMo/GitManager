@@ -6,52 +6,33 @@ public sealed record GitHubPermissionCheck(GitHubRepositoryPermissions Permissio
 
 public sealed partial class GitRepositoryService
 {
-    private const string ManagementCredentialMissing = "未找到 GitHub 登录凭据。请登录 Git 凭据管理器，或为此仓库填写管理令牌。";
+    private const string ManagementCredentialMissing = "未找到 GitHub 凭据。请在设置的 GitHub 栏保存通用管理令牌。";
+    private const string ManagementCredentialSource = "通用管理令牌";
 
-    public async Task<GitHubPermissionCheck> CheckGitHubPermissionsAsync(string? root, GitHubRepositoryAddress address, string enteredToken = "",
+    public async Task<GitHubPermissionCheck> CheckGitHubPermissionsAsync(string? root, GitHubRepositoryAddress? address, string enteredToken = "",
         CancellationToken token = default)
     {
         string? candidate = string.IsNullOrWhiteSpace(enteredToken) ? null : ValidateManagementToken(enteredToken);
-        var credential = candidate is null ? ReadGitHubManagementCredential(address) : (candidate, "待保存令牌");
-        using var client = await CreateGitHubClientAsync(root, address.HttpsUrl, ManagementCredentialMissing, token, credential.Item1);
+        string? saved = candidate is null ? GitHubManagementCredentials.Read() : null;
+        using var client = await CreateGitHubClientAsync(root, address?.HttpsUrl ?? "https://github.com/", ManagementCredentialMissing, token, candidate ?? saved);
         var permissions = await client.CheckPermissionsAsync(address, token);
-        return new(permissions, credential.Item2);
+        return new(permissions, candidate is not null ? "待保存令牌" : saved is not null ? ManagementCredentialSource : "Git 凭据管理器");
     }
 
-    internal async Task<GitHubPermissionCheck> SaveGitHubManagementTokenAsync(string? root, GitHubRepositoryAddress address, string enteredToken,
-        bool shareForOwner, CancellationToken token)
+    internal async Task<GitHubPermissionCheck> SaveGitHubManagementTokenAsync(string? root, string enteredToken, CancellationToken token)
     {
         string secret = ValidateManagementToken(enteredToken);
-        var verified = await CheckGitHubPermissionsAsync(root, address, secret, token);
-        if (!verified.Permissions.HasAdmin)
-            throw new InvalidOperationException("此令牌未获得目标仓库的管理员权限。");
-        if (verified.Permissions.HasAdministrationRead == false)
-            throw new InvalidOperationException("GitHub 未允许此令牌读取目标仓库的管理权限，请检查授权范围。");
+        var verified = await CheckGitHubPermissionsAsync(root, null, secret, token);
+        if (verified.Permissions.HasDeleteScope == false)
+            throw new InvalidOperationException("此 GitHub 令牌缺少 delete_repo 权限，请使用有删库权限的令牌。");
         token.ThrowIfCancellationRequested();
-        GitHubManagementCredentials.Save(address, verified.Permissions.Login, secret, shareForOwner);
-        AppLog.Write(shareForOwner ? "已保存 GitHub 所有者共用令牌：" + address.Owner : "已保存 GitHub 仓库管理令牌：" + address.FullName);
-        return verified with { CredentialSource = shareForOwner ? "同所有者共用令牌" : "本仓库令牌" };
-    }
-
-    internal Task<GitHubPermissionCheck> ReuseGitHubManagementTokenAsync(string? root, GitHubRepositoryAddress address,
-        GitHubRepositoryAddress source, bool shareForOwner, CancellationToken token)
-    {
-        if (!string.Equals(address.Owner, source.Owner, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("请选择同一所有者下已保存令牌的仓库。");
-        string secret = GitHubManagementCredentials.Read(source)
-            ?? throw new InvalidOperationException("此仓库没有单独保存过令牌。");
-        return SaveGitHubManagementTokenAsync(root, address, secret, shareForOwner, token);
+        GitHubManagementCredentials.Save(verified.Permissions.Login, secret);
+        AppLog.Write("已保存 GitHub 通用管理令牌");
+        return verified with { CredentialSource = ManagementCredentialSource };
     }
 
     private Task<GitHubRepositoryClient> CreateGitHubManagementClientAsync(string? root, GitHubRepositoryAddress address, CancellationToken token)
-        => CreateGitHubClientAsync(root, address.HttpsUrl, ManagementCredentialMissing, token, ReadGitHubManagementCredential(address).Token);
-
-    private static (string? Token, string Source) ReadGitHubManagementCredential(GitHubRepositoryAddress address)
-    {
-        if (GitHubManagementCredentials.Read(address) is { } repositoryToken) return (repositoryToken, "本仓库令牌");
-        if (GitHubManagementCredentials.Read(address, shareForOwner: true) is { } ownerToken) return (ownerToken, "同所有者共用令牌");
-        return (null, "Git 凭据管理器");
-    }
+        => CreateGitHubClientAsync(root, address.HttpsUrl, ManagementCredentialMissing, token, GitHubManagementCredentials.Read());
 
     private static string ValidateManagementToken(string value)
     {
