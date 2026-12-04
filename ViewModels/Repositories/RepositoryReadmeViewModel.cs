@@ -19,4 +19,20 @@ public sealed partial class MainViewModel
             return string.IsNullOrWhiteSpace(ActiveRemoteUrl) ? [] : [new(_versions?.RemoteName is { Length: > 0 } name ? name : "origin", AppLog.Clean(ActiveRemoteUrl))];
         }
     }
+
+    public Task RemoveRemoteAddressAsync(string root, RemoteAddress address, Action<string> reportError)
+        => ExecuteAsync("正在移除远程地址", async () =>
+        {
+            if (!IsCurrentRepository(root) || Repository is not { } bookmark)
+                throw new InvalidOperationException("当前仓库已切换，请重新选择要移除的地址。");
+
+            try { await Git.RemoveRemoteAddressAsync(root, address); }
+            finally
+            {
+                _workspaceReads.Remove(root);
+                _refreshAfterOperation = true;
+                await RefreshCoreAsync();
+                await RefreshRepositoryNameAsync(bookmark);
+            }
+        }, reportError);
 }

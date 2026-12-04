@@ -100,6 +100,7 @@ internal static partial class Program
                     "移入分组后仍选中当前仓库");
                 await CheckCachedSidebarAsync(settings.FilePath, githubB, cloud, gitlab);
                 await CheckRepositoryDeletionChoiceAsync(window, githubB, local, gitlab);
+                await CheckRemoteAddressRemovalAsync();
                 SaveScreenshot(window, Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "sidebar-remote-groups.png"));
                 await viewModel.SetThemeAsync("Dark");
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
@@ -117,6 +118,61 @@ internal static partial class Program
         };
         app.Run();
         if (failure is not null) throw new InvalidOperationException("导航栏分组检查失败。", failure);
+    }
+
+    private static async Task CheckRemoteAddressRemovalAsync()
+    {
+        string root = CheckDirectories.Create("RemoteAddressRemoval");
+        string repo = Path.Combine(root, "本地");
+        string origin = Path.Combine(root, "上游.git"), secondary = Path.Combine(root, "副本.git");
+        Directory.CreateDirectory(repo);
+        await Git.InitializeAsync(repo);
+        await Git.SaveIdentityAsync(repo, "地址移除检查", ChecksCommitEmail);
+        string file = Path.Combine(repo, "源码.txt");
+        await File.WriteAllTextAsync(file, "初始版本");
+        await CommitAllAsync(repo, "初始版本");
+        foreach (string path in new[] { origin, secondary })
+            await Runner.RunAsync(repo, ["init", "--bare", "--initial-branch=main", path]);
+        await Git.SaveRemoteAsync(repo, origin);
+        await Git.SaveRemoteAsync(repo, secondary, "github");
+        await Runner.RunAsync(repo, ["push", "-u", "origin", "main"]);
+        await Runner.RunAsync(repo, ["push", "github", "main"]);
+        await Runner.RunAsync(repo, ["remote", "set-url", "--add", "github", origin]);
+        await Runner.RunAsync(repo, ["config", "gitmanager.serviceCloudUrl", origin]);
+
+        var settings = new SettingsStore(Path.Combine(root, "settings.json"));
+        settings.Value.RepositoryDiscovery.Enabled = false;
+        settings.Value.Repositories = [repo];
+        using var model = new MainViewModel(settings);
+        await model.OpenRepositoryAsync(repo);
+        await WaitForWorkspaceRefreshAsync(model, "读取远程地址");
+        var details = new RepositoryDetailsWindow(model, () => Task.CompletedTask, () => Task.CompletedTask,
+            () => Task.CompletedTask, () => Task.CompletedTask) { ShowInTaskbar = false, ShowActivated = false, Left = -30000, Top = -30000, WindowStartupLocation = WindowStartupLocation.Manual };
+        details.Show();
+        try
+        {
+            var list = (ItemsControl)details.FindName("RemoteAddressList");
+            Check(list.Items.Count == 3, "仓库详情显示多个远程地址");
+            Task RemoveAsync(RemoteAddress address) => model.RemoveRemoteAddressAsync(model.Root, address,
+                message => throw new InvalidOperationException(message));
+
+            await RemoveAsync(list.Items.OfType<RemoteAddress>().Last(item => item.Name == "github"));
+            Check(list.Items.Count == 2 && (await Git.ReadConfigAsync(repo, "remote.github.url")) == secondary,
+                "移除一条地址后，同名远程的其他地址仍可用，窗口即时刷新");
+            await RemoveAsync(list.Items.OfType<RemoteAddress>().Single(item => item.Name == "github"));
+            Check(list.Items.OfType<RemoteAddress>().Single().Name == "origin"
+                && (await Runner.RunAsync(repo, ["rev-parse", "--abbrev-ref", "@{upstream}"])).Output.Trim() == "origin/main"
+                && (await Git.ReadVersionsAsync(repo)).Branches.All(item => item.RemoteName != "github")
+                && (await Git.ReadConfigAsync(repo, "gitmanager.serviceCloudUrl")) == origin,
+                "移除 github 后保留 origin、实际上游和服务云地址记录");
+            await RemoveAsync(list.Items.OfType<RemoteAddress>().Single());
+            Check(list.Items.Count == 0 && model.Repository?.RemoteGroup == RepositoryRemoteGroup.LocalOnly
+                && (await Git.ReadConfigAsync(repo, "gitmanager.serviceCloudUrl")).Length == 0
+                && (await Git.ReadAsync(repo)).HasHead && File.Exists(file)
+                && (await Runner.RunAsync(secondary, ["rev-parse", "--verify", "HEAD"])).ExitCode == 0,
+                "移除最后一个地址后仅保留本地仓库，工作区、提交和服务器仓库均保留");
+        }
+        finally { details.Close(); }
     }
 
     private static async Task CheckRepositoryDeletionChoiceAsync(Window owner, string githubPath, string localPath, string gitlabPath)

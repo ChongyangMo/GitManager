@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Navigation;
+using GitManager.Models;
 using GitManager.Services;
 using GitManager.ViewModels;
 
@@ -39,6 +41,16 @@ public partial class RepositoryDetailsWindow : Window
     private async void OpenFolderClicked(object sender, RoutedEventArgs e) => await _openFolder();
 
     private async void EditRemoteClicked(object sender, RoutedEventArgs e) => await _editRemote();
+
+    private async void RemoveRemoteClicked(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.CanWriteRepository || sender is not Button { DataContext: RemoteAddress address }) return;
+        string root = _viewModel.Root;
+        string prompt = $"移除 {address.Name} 的这个地址？\n{address.Url}\n\n本地文件和服务器上的仓库会保留。";
+        if (MessageBox.Show(this, prompt, "移除远程地址", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+            await _viewModel.RemoveRemoteAddressAsync(root, address,
+                message => MessageBox.Show(this, message, "移除远程地址", MessageBoxButton.OK, MessageBoxImage.Warning));
+    }
 
     private void ShowReadmeClicked(object sender, RoutedEventArgs e)
     {

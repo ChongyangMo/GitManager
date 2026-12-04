@@ -17,12 +17,17 @@
             <!-- 远程地址列表 -->
             <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,12">
                 <StackPanel>
-                    <ItemsControl ItemsSource="{Binding RemoteAddresses}" Visibility="{Binding HasRemoteAddresses, Converter={StaticResource BoolVisibility}}">
+                    <ItemsControl x:Name="RemoteAddressList" ItemsSource="{Binding RemoteAddresses}" Visibility="{Binding HasRemoteAddresses, Converter={StaticResource BoolVisibility}}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border x:Name="Row" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,8,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" />
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="移除" Style="{StaticResource CompactQuietButton}"
+                                                    IsEnabled="{Binding DataContext.CanWriteRepository, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    Click="RemoveRemoteClicked" />
+                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center" />
+                                        </DockPanel>
                                         <TextBlock x:Name="UrlText" Text="{Binding Url}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         <TextBlock x:Name="UrlLink" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed">
                                             <Hyperlink NavigateUri="{Binding WebUrl}" RequestNavigate="RemoteNavigate" Foreground="{DynamicResource AccentBrush}"><Run Text="{Binding Url, Mode=OneWay}" /></Hyperlink>
