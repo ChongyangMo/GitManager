@@ -41,6 +41,8 @@ public partial class MainWindow : Window
             ApplyPreviewExpansion();
         else if (e.PropertyName == nameof(MainViewModel.IsSidebarExpanded))
             ApplySidebarExpansion();
+        else if (e.PropertyName == nameof(MainViewModel.RepositoryFolders))
+            RefreshRepositoryFolderGroups();
     }
 
     private void ApplyPreviewExpansion()
@@ -79,8 +81,9 @@ public partial class MainWindow : Window
     private void GroupRepositoriesByRemote()
     {
         _repositoriesView = (ListCollectionView)CollectionViewSource.GetDefaultView(ViewModel.Repositories);
-        _repositoriesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(RepositoryBookmark.RemoteGroup)) { CustomSort = new RemoteGroupComparer() });
-        _repositoriesView.LiveGroupingProperties.Add(nameof(RepositoryBookmark.RemoteGroup));
+        _repositoriesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(RepositoryBookmark.SidebarGroup)) { CustomSort = new RemoteGroupComparer() });
+        RefreshRepositoryFolderGroups();
+        _repositoriesView.LiveGroupingProperties.Add(nameof(RepositoryBookmark.SidebarGroup));
         _repositoriesView.IsLiveGrouping = true;
         _repositoriesView.SortDescriptions.Add(new SortDescription(nameof(RepositoryBookmark.ListOrder), ListSortDirection.Ascending));
         _repositoriesView.LiveSortingProperties.Add(nameof(RepositoryBookmark.ListOrder));
@@ -101,6 +104,7 @@ public partial class MainWindow : Window
         if (item is not RepositoryBookmark repo) return true;
         return repo.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
             || repo.RemoteGroup.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || repo.SidebarFolder?.Name.Contains(query, StringComparison.OrdinalIgnoreCase) == true
             || repo.DisplayPath.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -108,7 +112,7 @@ public partial class MainWindow : Window
 
     private void RepositoryGroupChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(RepositoryBookmark.RemoteGroup) or nameof(RepositoryBookmark.ListOrder))) return;
+        if (e.PropertyName is not (nameof(RepositoryBookmark.SidebarGroup) or nameof(RepositoryBookmark.ListOrder))) return;
         Dispatcher.BeginInvoke(() =>
         {
             if (RepositoryList.SelectedItem != ViewModel.Repository)
@@ -120,6 +124,9 @@ public partial class MainWindow : Window
     {
         public int Compare(object? x, object? y)
         {
+            bool firstFolder = (x as CollectionViewGroup)?.Name is RepositorySidebarFolder;
+            bool secondFolder = (y as CollectionViewGroup)?.Name is RepositorySidebarFolder;
+            if (firstFolder || secondFolder) return secondFolder.CompareTo(firstFolder);
             string a = (x as CollectionViewGroup)?.Name as string ?? "", b = (y as CollectionViewGroup)?.Name as string ?? "";
             int order = Services.Repositories.RepositoryRemoteGroup.Order(a).CompareTo(Services.Repositories.RepositoryRemoteGroup.Order(b));
             return order != 0 ? order : StringComparer.OrdinalIgnoreCase.Compare(a, b);

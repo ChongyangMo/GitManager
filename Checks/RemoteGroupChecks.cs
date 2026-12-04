@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 using System.Windows.Threading;
 using GitManager.Models;
 using GitManager.Services;
@@ -101,6 +102,7 @@ internal static partial class Program
                 await CheckCachedSidebarAsync(settings.FilePath, githubB, cloud, gitlab);
                 await CheckRepositoryDeletionChoiceAsync(window, githubB, local, gitlab);
                 await CheckRemoteAddressRemovalAsync();
+                await CheckRepositoryFoldersAsync(window, viewModel, view, ios, nas);
                 SaveScreenshot(window, Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "sidebar-remote-groups.png"));
                 await viewModel.SetThemeAsync("Dark");
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
@@ -118,6 +120,49 @@ internal static partial class Program
         };
         app.Run();
         if (failure is not null) throw new InvalidOperationException("导航栏分组检查失败。", failure);
+    }
+
+    private static async Task CheckRepositoryFoldersAsync(MainWindow window, MainViewModel model, ListCollectionView view, string ios, string nas)
+    {
+        var folder = model.CreateRepositoryFolder("YingChui");
+        CollectionViewGroup FolderGroup() => view.Groups.Cast<CollectionViewGroup>().Single(group => group.Name == folder);
+        static GroupItem? FindGroup(DependencyObject parent, CollectionViewGroup group)
+        {
+            if (parent is GroupItem { DataContext: CollectionViewGroup data } item && data == group) return item;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+                if (FindGroup(VisualTreeHelper.GetChild(parent, i), group) is { } child) return child;
+            return null;
+        }
+        Visibility? FolderContents()
+        {
+            window.UpdateLayout();
+            var item = FindGroup(window, FolderGroup());
+            return item is null ? null : (item.Template.FindName("FolderContents", item) as ItemsPresenter)?.Visibility;
+        }
+        Check(FolderGroup().ItemCount == 0 && model.ValidateRepositoryFolderName("yingchui") is not null, "空文件夹可见，避免建立同名文件夹");
+        var iosBookmark = model.Repositories.Single(item => item.Path == ios);
+        var nasBookmark = model.Repositories.Single(item => item.Path == nas);
+        model.MoveRepositoryToFolder(iosBookmark, folder);
+        model.MoveRepositoryToFolder(nasBookmark, folder);
+        model.SetRepositoryDirectoryName(iosBookmark, true);
+        model.SetRepositoryFolderExpanded(folder, false);
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Check(FolderGroup().Items.Cast<RepositoryBookmark>().ToHashSet().SetEquals([iosBookmark, nasBookmark]), "移动仓库后分别归入同一个文件夹");
+        Check(FolderContents() == Visibility.Collapsed, "折叠时侧栏隐藏文件夹中的仓库条目");
+        Check(iosBookmark.Name == Path.GetFileName(ios), "显示名采用本地目录");
+        var reopened = new SettingsStore(model.Settings.FilePath).Value;
+        Check(reopened.RepositoryFolders.Single() is { IsExpanded: false } saved && saved.Repositories.ToHashSet().SetEquals([ios, nas])
+            && reopened.RepositoryDirectoryNames.Contains(ios), "文件夹成员、展开状态和目录名选项保存到配置");
+
+        model.RepositorySearchText = folder.Name;
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Check(FolderGroup().ItemCount == 2 && view.Count == 2 && FolderContents() == Visibility.Visible, "搜索时显示折叠文件夹中的匹配仓库");
+        model.RepositorySearchText = "";
+        model.RenameRepositoryFolder(folder, "鹰锤");
+        model.RemoveRepositoryFolder(folder);
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Check(iosBookmark.SidebarFolder is null && nasBookmark.SidebarFolder is null
+            && Directory.Exists(ios) && Directory.Exists(nas), "移除侧栏文件夹保留仓库并返回原分组");
     }
 
     private static async Task CheckRemoteAddressRemovalAsync()

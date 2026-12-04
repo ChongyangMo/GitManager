@@ -12,6 +12,7 @@ public partial class MainWindow
     {
         if (sender is not ListBoxItem { DataContext: RepositoryBookmark bookmark, ContextMenu: { } menu }) return;
         menu.Items.Clear();
+        AddRepositoryOrganizationMenu(menu, bookmark);
         var compare = new MenuItem { Header = "比较同名仓库", CommandParameter = bookmark,
             IsEnabled = ViewModel.GetSameNameRepositories(bookmark).Count > 1 };
         compare.Click += CompareRepositoryCopiesClicked;

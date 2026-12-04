@@ -26,6 +26,7 @@ public sealed partial class MainViewModel
         var folder = new RepositorySidebarFolder { Name = name.Trim() };
         Settings.Value.RepositoryFolders.Add(folder);
         SaveRepositoryOrganization(() => Settings.Value.RepositoryFolders.Remove(folder));
+        Notify(nameof(RepositoryFolders));
         return folder;
     }
 
@@ -44,6 +45,7 @@ public sealed partial class MainViewModel
         Settings.Value.RepositoryFolders.RemoveAt(index);
         SaveRepositoryOrganization(() => Settings.Value.RepositoryFolders.Insert(index, folder));
         foreach (var bookmark in Repositories.Where(item => item.SidebarFolder == folder)) ApplyRepositorySidebarPreferences(bookmark);
+        Notify(nameof(RepositoryFolders));
     }
 
     public void SetRepositoryFolderExpanded(RepositorySidebarFolder folder, bool expanded)
