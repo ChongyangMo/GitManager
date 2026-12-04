@@ -9,7 +9,7 @@ public sealed class RepositoryLocalDeletion(GitRepositoryService git)
     // 返回给用户看的结果说明；链接工作树会同时清理 Git 中的工作树登记、已合并的分支和因此变空的上层目录。
     // confirmRelease 用于询问是否结束占用目录的其他程序；为空时只自动解除安全的占用。
     public async Task<string> RecycleAsync(RepositoryBookmark bookmark, IEnumerable<string> otherRepositories,
-        Func<IReadOnlyList<DirectoryLockHolder>, bool>? confirmRelease = null)
+        Func<IReadOnlyList<DirectoryLockHolder>, bool>? confirmRelease = null, Func<Task>? beforeRecycle = null)
     {
         if (Remote.RemoteRepositoryPath.IsRemote(bookmark.Path))
             throw new InvalidOperationException("远端主机上的仓库不支持从 Windows 直接删除，请在远端设备删除或仅移除记录。");
@@ -41,6 +41,7 @@ public sealed class RepositoryLocalDeletion(GitRepositoryService git)
             locks = await DirectoryLocks.ReleaseAsync(root, locks, confirmRelease);
             if (locks.Holders.Count > 0) throw new IOException("目录仍被以下程序占用，未删除：\n" + locks.Describe());
         }
+        if (beforeRecycle is not null) await beforeRecycle();
         try
         {
             await Task.Run(() =>

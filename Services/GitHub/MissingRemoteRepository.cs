@@ -5,13 +5,10 @@ public sealed partial class GitRepositoryService
     private async Task<bool> TryCreateMissingGitHubRepositoryAsync(string root, string remote, string failure, CancellationToken token)
     {
         if (!GitHubOptions.AutoCreateMissingRepository || !failure.Contains("repository not found", StringComparison.OrdinalIgnoreCase)) return false;
-        string[] fetchUrls = (await Runner.RunAsync(root, ["remote", "get-url", "--all", remote], cancellationToken: token)).Output
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var address = fetchUrls.Length == 1 ? GitHub.GitHubRepositoryAddress.Parse(fetchUrls[0]) : null;
-        if (address is null) return false;
-        string[] pushUrls = (await Runner.RunAsync(root, ["remote", "get-url", "--push", "--all", remote], cancellationToken: token)).Output
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (pushUrls.Length != 1 || !string.Equals(GitHub.GitHubRepositoryAddress.Parse(pushUrls[0])?.FullName, address.FullName, StringComparison.OrdinalIgnoreCase))
+        var address = await ReadSingleGitHubAddressAsync(root, remote, push: false, token);
+        if (address is null || GitHubOptions.AutoCreateExcludedRepositories.Contains(address.FullName, StringComparer.OrdinalIgnoreCase)) return false;
+        var pushAddress = await ReadSingleGitHubAddressAsync(root, remote, push: true, token);
+        if (!string.Equals(pushAddress?.FullName, address.FullName, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("获取和推送地址不一致，无法自动创建远程仓库，请先检查远程设置。");
         await EnsureNoOperationAsync(root);
         var head = await Runner.RunAsync(root, ["rev-parse", "--verify", "HEAD"], true, token);

@@ -76,6 +76,22 @@ public sealed class GitHubRepositoryClient : IDisposable
         return await ReadVisibilityAsync(response, address, token);
     }
 
+    public async Task DeleteAsync(GitHubRepositoryAddress address, CancellationToken token = default)
+    {
+        using var current = await _http.GetAsync(address.ApiPath, token);
+        if (!current.IsSuccessStatusCode) throw Failure(current);
+        using var body = JsonDocument.Parse(await current.Content.ReadAsStringAsync(token));
+        var repo = body.RootElement;
+        CheckRepositoryAddress(repo, address);
+        if (!HasAdminPermission(repo))
+            throw new InvalidOperationException("当前 GitHub 账号没有此仓库的管理员权限。");
+
+        using var removed = await _http.DeleteAsync(address.ApiPath, token);
+        if (removed.StatusCode == HttpStatusCode.Forbidden)
+            throw new InvalidOperationException("GitHub 拒绝删除。请检查令牌的删库权限及组织策略。");
+        if (removed.StatusCode != HttpStatusCode.NoContent) throw Failure(removed);
+    }
+
     public async Task<GitHubRepositoryVisibility> SetVisibilityAsync(GitHubRepositoryAddress address, bool isPrivate, CancellationToken token = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Patch, address.ApiPath) { Content = JsonContent.Create(new { visibility = isPrivate ? "private" : "public" }) };
@@ -93,13 +109,20 @@ public sealed class GitHubRepositoryClient : IDisposable
     {
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
         var root = body.RootElement;
-        if (!string.Equals(root.GetProperty("full_name").GetString(), address.FullName, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("GitHub 返回的仓库地址与远程配置不一致，请检查后重试。");
+        CheckRepositoryAddress(root, address);
         string visibility = root.TryGetProperty("visibility", out var value) ? value.GetString() ?? "" : root.GetProperty("private").GetBoolean() ? "private" : "public";
-        bool admin = root.TryGetProperty("permissions", out var permissions) && permissions.TryGetProperty("admin", out var flag) && flag.GetBoolean();
         bool fork = root.TryGetProperty("fork", out var forked) && forked.GetBoolean();
-        return new(visibility, admin && !fork);
+        return new(visibility, HasAdminPermission(root) && !fork);
     }
+
+    private static void CheckRepositoryAddress(JsonElement repo, GitHubRepositoryAddress address)
+    {
+        if (!repo.TryGetProperty("full_name", out var name) || !string.Equals(name.GetString(), address.FullName, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("GitHub 返回的仓库地址与远程配置不一致，请检查后重试。");
+    }
+
+    private static bool HasAdminPermission(JsonElement repo)
+        => repo.TryGetProperty("permissions", out var permissions) && permissions.TryGetProperty("admin", out var flag) && flag.ValueKind == JsonValueKind.True;
 
     private static InvalidOperationException Failure(HttpResponseMessage response) => new(response.StatusCode switch
     {

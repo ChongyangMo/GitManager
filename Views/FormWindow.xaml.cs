@@ -34,7 +34,18 @@ public partial class FormWindow : Window
     public void ShowNote(string title, string text) { NoteTitle.Text = title; NoteText.Text = text; NotePanel.Visibility = Visibility.Visible; }
     public void ShowTheme(string theme) { ThemePanel.Visibility = Visibility.Visible; ThemeBox.SelectedValue = theme; }
     public bool OptionValue => OptionBox.IsChecked == true;
-    public void ShowOption(string label, bool value) { OptionBox.Content = label; OptionBox.IsChecked = value; OptionBox.Visibility = Visibility.Visible; }
+    public void ShowOption(string label, bool value)
+    {
+        OptionBox.Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap };
+        OptionBox.IsChecked = value;
+        OptionBox.Visibility = Visibility.Visible;
+    }
+    public void SetDestructiveSubmit(string label)
+    {
+        SubmitButton.Content = label;
+        SubmitButton.Style = (Style)FindResource("DangerButton");
+        SubmitButton.IsDefault = false;
+    }
     public void ShowAction(string label, Action action)
     {
         var button = new Button { Content = label, Style = (Style)FindResource("QuietButton") };

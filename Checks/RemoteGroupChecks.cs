@@ -7,6 +7,7 @@ using GitManager.Models;
 using GitManager.Services;
 using GitManager.Services.Repositories;
 using GitManager.ViewModels;
+using GitManager.Views.Repositories;
 
 namespace GitManager.Checks;
 
@@ -98,6 +99,7 @@ internal static partial class Program
                 Check(list.SelectedItem is RepositoryBookmark selected && selected.Path == viewModel.Repository?.Path && viewModel.Repository?.Path == local,
                     "移入分组后仍选中当前仓库");
                 await CheckCachedSidebarAsync(settings.FilePath, githubB, cloud, gitlab);
+                await CheckRepositoryDeletionChoiceAsync(githubB, local, gitlab);
                 SaveScreenshot(window, Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "sidebar-remote-groups.png"));
                 await viewModel.SetThemeAsync("Dark");
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
@@ -115,6 +117,29 @@ internal static partial class Program
         };
         app.Run();
         if (failure is not null) throw new InvalidOperationException("导航栏分组检查失败。", failure);
+    }
+
+    private static async Task CheckRepositoryDeletionChoiceAsync(string githubPath, string localPath, string gitlabPath)
+    {
+        var target = await Git.ReadGitHubDeletionTargetAsync(githubPath);
+        Check(target?.RemoteName == "origin" && target.Address.FullName == "example/github-b",
+            "按本地配置识别明确的 GitHub 删除目标");
+        var dialog = new RepositoryDeletionDialog(new RepositoryBookmark(githubPath), [], target);
+        var option = (CheckBox)dialog.FindName("OptionBox");
+        var submit = (Button)dialog.FindName("SubmitButton");
+        Check(option.Visibility == Visibility.Visible && !dialog.OptionValue && !submit.IsDefault
+            && option.Content is TextBlock label && label.Text.Contains(target!.Address.FullName),
+            "远程删除默认不选，确认窗显示具体 GitHub 仓库");
+        dialog.Close();
+
+        Check(await Git.ReadGitHubDeletionTargetAsync(localPath) is null, "无远程的仓库只允许删除本地");
+        string differentPush = await Git.ReadConfigAsync(gitlabPath, "remote.origin.url");
+        await Runner.RunAsync(githubPath, ["remote", "set-url", "--push", "origin", differentPush]);
+        try
+        {
+            Check(await Git.ReadGitHubDeletionTargetAsync(githubPath) is null, "推送与拉取目标不一致时不能同时删除远程");
+        }
+        finally { await Runner.RunAsync(githubPath, ["config", "--unset-all", "remote.origin.pushurl"]); }
     }
 
     private static async Task CheckCachedSidebarAsync(string settingsPath, string githubPath, string cloudPath, string gitlabPath)

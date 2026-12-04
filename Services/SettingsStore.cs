@@ -58,6 +58,7 @@ public sealed class SettingsStore
         Value.ManuallyAddedDependencyRepositories ??= [];
         Value.GitExecution ??= new();
         Value.GitHub ??= new();
+        Value.GitHub.AutoCreateExcludedRepositories ??= [];
         Value.WorkspaceLayout ??= new();
         Value.IgnoredRepositories ??= [];
         Value.RetainedRepositoryPairs ??= [];
