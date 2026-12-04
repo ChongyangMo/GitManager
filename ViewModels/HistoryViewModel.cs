@@ -17,11 +17,23 @@ public sealed partial class MainViewModel
         };
     }
 
-    public Task ShowChangeAsync() => !HasRepository ? Task.CompletedTask : ActiveTab is HistoryTab or RemoteTab
-        ? NavigateHistoryAsync(ActiveTab == RemoteTab, loadFiles: false) : NavigateWorkspaceAsync(loadFiles: false);
+    public Task ShowChangeAsync()
+    {
+        if (!CanOperate) return Task.CompletedTask;
+        IsShowingReadme = false;
+        return ActiveTab is HistoryTab or RemoteTab
+            ? NavigateHistoryAsync(ActiveTab == RemoteTab, loadFiles: false) : NavigateWorkspaceAsync(loadFiles: false);
+    }
     public Task ShowActiveTabAsync() => !HasRepository ? Task.CompletedTask : ActiveTab is HistoryTab or RemoteTab
         ? NavigateHistoryAsync(ActiveTab == RemoteTab, loadFiles: true) : NavigateWorkspaceAsync(loadFiles: true);
-    public Task ShowCommitAsync() => NavigateHistoryAsync(remote: false, loadFiles: true);
+    public Task ShowCommitAsync() => ShowHistoryCommitAsync(remote: false);
+
+    private Task ShowHistoryCommitAsync(bool remote)
+    {
+        if (!CanOperate) return Task.CompletedTask;
+        IsShowingReadme = false;
+        return NavigateHistoryAsync(remote, loadFiles: true);
+    }
 
     public Task RestoreAsync(bool fileOnly) => ExecuteAsync("正在恢复代码", async () =>
     {

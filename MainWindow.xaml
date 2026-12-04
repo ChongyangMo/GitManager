@@ -56,7 +56,7 @@
                     </Border>
 
                     <ListBox x:Name="RepositoryList" ItemsSource="{Binding Repositories}" SelectedItem="{Binding Repository, Mode=OneWay}"
-                             Style="{StaticResource WorkspaceList}" SelectionChanged="RepositoryChanged"
+                             Style="{StaticResource WorkspaceList}" SelectionChanged="RepositoryChanged" MouseUp="RepositoryRowClicked"
                              ScrollViewer.CanContentScroll="False" ClipToBounds="True" Padding="4,0,4,6">
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem" BasedOn="{StaticResource WorkspaceRow}">
@@ -173,7 +173,7 @@
                         </Grid.ColumnDefinitions>
 
                         <!-- 左侧单排四标签工作区 -->
-                        <TabControl x:Name="WorkspaceTabs" SelectedIndex="{Binding ActiveTab}" SelectionChanged="TabChanged">
+                        <TabControl x:Name="WorkspaceTabs" SelectedIndex="{Binding ActiveTab}" SelectionChanged="TabChanged" PreviewMouseDown="WorkspaceItemClicked">
                             <!-- 0: 改动 -->
                             <TabItem Header="{Binding ChangesTitle}">
                                 <DockPanel>

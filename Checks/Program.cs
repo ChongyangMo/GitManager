@@ -57,7 +57,7 @@ internal static partial class Program
             if (args.Length > 2 && args[0] == "--auto-commit") { RunCommitSummaryChecks(args[1], args[2..], autoCommit: true); return 0; }
             if (args.Length == 2 && args[0] == "--commit-details") { RunCommitDetailsChecks(args[1]); return 0; }
             if (args.Length == 2 && args[0] == "--history") { RunHistoryNavigationChecks(args[1]); return 0; }
-            if (args.Length > 1 && args[0] == "--switching") { RunSwitchingChecks(args[1..]); return 0; }
+            if (args.Length > 0 && args[0] == "--switching") { RunSwitchingChecks(args.Length > 1 ? args[1..] : CreateSwitchingRepositoriesAsync().GetAwaiter().GetResult()); return 0; }
             if (args.Length > 1 && args[0] == "--rapid-switching") { RunRapidSwitchingChecks(args[1..]); return 0; }
             if (args.Length > 2 && args[0] == "--background-read") { RunBackgroundReadChecks(args[1..]); return 0; }
             if (args.Length > 1 && args[0] == "--motion") { RunInteractionMotionChecks(args[1..]); return 0; }

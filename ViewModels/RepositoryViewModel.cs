@@ -28,6 +28,7 @@ public sealed partial class MainViewModel
         Settings.Value.LastRepository = root;
         SaveBookmarks();
         await RefreshCoreAsync();
+        IsShowingReadme = true;
         SetWorkspaceLoadError("");
         SetWorkspaceLoading(false);
         _fetchAfterOperation = true;

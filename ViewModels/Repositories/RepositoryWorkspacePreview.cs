@@ -19,8 +19,8 @@ public sealed partial class MainViewModel
             Replace(History, snapshot.History);
             SelectedChange = Changes.FirstOrDefault();
             SelectedCommit = History.FirstOrDefault();
-            if (ActiveTab == ChangesTab && Changes.Count == 0 && History.Count > 0 && CommitMessage.Length == 0 && !IsShowingReadme)
-                ActiveTab = HistoryTab;
+            if (ActiveTab == ChangesTab && Changes.Count == 0 && History.Count > 0 && CommitMessage.Length == 0)
+                SetWorkspaceTab(HistoryTab);
             Notify(nameof(ChangesTitle));
             Notify(nameof(HistoryTitle));
             _hasLocalWorkspacePreview = true;

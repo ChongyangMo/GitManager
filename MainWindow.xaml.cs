@@ -182,6 +182,21 @@ public partial class MainWindow : Window
         await ViewModel.OpenRepositoryAsync(repository.Path);
     }
 
+    private void RepositoryRowClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left && !ViewModel.IsBusy && e.OriginalSource is DependencyObject source
+            && ItemsControl.ContainerFromElement(RepositoryList, source) is ListBoxItem { DataContext: RepositoryBookmark repository }
+            && repository == ViewModel.Repository)
+            ViewModel.IsShowingReadme = true;
+    }
+
+    private void WorkspaceItemClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left && ViewModel.CanOperate && ViewModel.IsShowingReadme && e.OriginalSource is DependencyObject source
+            && ItemsControl.ContainerFromElement(null, source) is (ListBoxItem { IsSelected: true } or TabItem { IsSelected: true }))
+            ViewModel.IsShowingReadme = false;
+    }
+
     private async void RefreshClicked(object sender, RoutedEventArgs e) => await ViewModel.RefreshAsync();
     private async void CommitClicked(object sender, RoutedEventArgs e) => await ViewModel.CommitAsync(pushAfter: false);
     private async void CommitAndPushClicked(object sender, RoutedEventArgs e) => await ViewModel.CommitAsync(pushAfter: true);

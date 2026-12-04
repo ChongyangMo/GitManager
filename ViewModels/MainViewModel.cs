@@ -54,14 +54,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 IsShowingReadme = true;
                 return;
             }
-            int normalized = value is >= ChangesTab and <= VersionTab ? value : ChangesTab;
-            if (Set(ref _activeTab, normalized))
-            {
-                if (_isShowingReadme) IsShowingReadme = false;
-                Notify(nameof(CurrentPreviewPath));
-            }
+            if (SetWorkspaceTab(value)) IsShowingReadme = false;
         }
     }
+
+    private bool SetWorkspaceTab(int value)
+    {
+        int tab = value is >= ChangesTab and <= VersionTab ? value : ChangesTab;
+        if (!Set(ref _activeTab, tab, nameof(ActiveTab))) return false;
+        Notify(nameof(CurrentPreviewPath));
+        return true;
+    }
+
     public bool IsShowingReadme { get => _isShowingReadme; set => Set(ref _isShowingReadme, value); }
     public bool IsPreviewExpanded { get => _isPreviewExpanded; set => Set(ref _isPreviewExpanded, value); }
     public bool IsSidebarExpanded { get => _isSidebarExpanded; set => Set(ref _isSidebarExpanded, value); }

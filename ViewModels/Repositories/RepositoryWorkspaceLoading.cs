@@ -52,7 +52,6 @@ public sealed partial class MainViewModel
         try
         {
             Repository = bookmark;
-            IsShowingReadme = false;
             if (_workspaceCache.TryGetValue(bookmark.Path, out var cached))
             {
                 // 切换仓库时智能落脚：有未提交改动进改动页，否则看本地历史。
@@ -67,6 +66,7 @@ public sealed partial class MainViewModel
                 SetWorkspaceLoadError("");
                 SetWorkspaceLoading(true);
             }
+            IsShowingReadme = true;
             Settings.Value.LastRepository = bookmark.Path;
             SaveBookmarks();
             Status = _workspaceLoading ? "正在读取仓库" : "正在刷新本地状态";

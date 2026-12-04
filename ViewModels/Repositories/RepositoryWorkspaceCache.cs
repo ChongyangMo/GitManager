@@ -65,7 +65,7 @@ public sealed partial class MainViewModel
         Replace(VersionFiles, content.VersionFiles);
         SelectedVersionFile = VersionFiles.FirstOrDefault(item => item.Path == selection.VersionFile);
         Readme = content.Readme;
-        ActiveTab = tab ?? selection.Tab;
+        SetWorkspaceTab(tab ?? selection.Tab);
         if (_comparison != content.Comparison)
         {
             _comparison = content.Comparison;

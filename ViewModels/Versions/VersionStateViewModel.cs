@@ -173,5 +173,5 @@ public sealed partial class MainViewModel
         if (_workspaceRefreshTask is { } refresh) await refresh;
     }
 
-    public Task ShowRemoteCommitAsync() => NavigateHistoryAsync(remote: true, loadFiles: true);
+    public Task ShowRemoteCommitAsync() => ShowHistoryCommitAsync(remote: true);
 }

@@ -45,6 +45,8 @@ public sealed partial class MainViewModel
 
     public Task CompareSelectedVersionsAsync()
     {
+        if (!CanOperate) return Task.CompletedTask;
+        IsShowingReadme = false;
         _followHeads = false;
         return NavigateWorkspaceAsync(loadFiles: true);
     }
@@ -65,6 +67,7 @@ public sealed partial class MainViewModel
             ComparisonAfter = VersionChoices.First(item => item.Commit.Hash == _versions.LocalHead.Hash && item.Source.StartsWith("本地 ", StringComparison.Ordinal));
             _followHeads = !selectedRemoteCommit;
             ActiveTab = VersionTab;
+            IsShowingReadme = false;
         }
         finally { IsBusy = false; }
         return NavigateWorkspaceAsync(loadFiles: true);

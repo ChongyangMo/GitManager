@@ -44,7 +44,7 @@ internal static partial class Program
                         timer.Stop();
                         slowest = Math.Max(slowest, timer.ElapsedMilliseconds);
                         Console.WriteLine($"真实仓库切换：{Path.GetFileName(root)}，耗时 {timer.ElapsedMilliseconds} 毫秒，本地文件 {model.HistoryFiles.Count} 个，远程文件 {model.RemoteFiles.Count} 个");
-                        Check(model.Repository?.Path == root && model.CanOperate && model.ActiveTab == MainViewModel.ReadmeTab,
+                        Check(model.Repository?.Path == root && model.CanOperate && model.IsShowingReadme,
                             "真实仓库切换后立即显示对应说明页并可操作");
                         if (root == largeRoot) Check(model.HistoryFiles.Count > 10000 && model.RemoteFiles.Count > 10000,
                             "使用真实的大提交文件列表验证切换");
