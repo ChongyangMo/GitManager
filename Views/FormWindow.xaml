@@ -21,7 +21,14 @@
         </ItemsControl>
         <CheckBox x:Name="OptionBox" Visibility="Collapsed" Margin="0,0,0,16" />
         <StackPanel x:Name="ThemePanel" Visibility="Collapsed" Margin="0,0,0,16"><TextBlock Text="主题" Margin="0,0,0,8" /><ComboBox x:Name="ThemeBox" ItemsSource="{Binding Themes}" DisplayMemberPath="Label" SelectedValuePath="Value" MinHeight="34" /></StackPanel>
+        <StackPanel x:Name="ProgressPanel" Visibility="Collapsed" Margin="0,0,0,10">
+            <DockPanel Margin="0,0,0,8">
+                <TextBlock x:Name="ProgressTime" DockPanel.Dock="Right" Foreground="{DynamicResource MutedBrush}" Margin="10,0,0,0" />
+                <TextBlock x:Name="ProgressText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+            <ProgressBar x:Name="SubmissionProgressBar" Style="{StaticResource ModalProgressBar}" Width="260" HorizontalAlignment="Left" />
+        </StackPanel>
         <TextBlock x:Name="ErrorText" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
-        <DockPanel><StackPanel x:Name="ActionPanel" DockPanel.Dock="Left" Orientation="Horizontal" /><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="取消" IsCancel="True" Style="{StaticResource WorkspaceButton}" Margin="0,0,8,0" /><Button x:Name="SubmitButton" Content="确定" IsDefault="True" Style="{StaticResource PrimaryButton}" MinHeight="34" Click="SaveClicked" /></StackPanel></DockPanel>
+        <DockPanel><StackPanel x:Name="ActionPanel" DockPanel.Dock="Left" Orientation="Horizontal" /><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button x:Name="CancelButton" Content="取消" IsCancel="True" Style="{StaticResource WorkspaceButton}" Margin="0,0,8,0" /><Button x:Name="SubmitButton" Content="确定" IsDefault="True" Style="{StaticResource PrimaryButton}" MinHeight="34" Click="SaveClicked" /></StackPanel></DockPanel>
     </StackPanel>
 </Window>

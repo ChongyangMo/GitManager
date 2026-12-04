@@ -9,10 +9,11 @@ public sealed class RepositoryLocalDeletion(GitRepositoryService git)
     // 返回给用户看的结果说明；链接工作树会同时清理 Git 中的工作树登记、已合并的分支和因此变空的上层目录。
     // confirmRelease 用于询问是否结束占用目录的其他程序；为空时只自动解除安全的占用。
     public async Task<string> RecycleAsync(RepositoryBookmark bookmark, IEnumerable<string> otherRepositories,
-        Func<IReadOnlyList<DirectoryLockHolder>, bool>? confirmRelease = null, Func<Task>? beforeRecycle = null)
+        Func<IReadOnlyList<DirectoryLockHolder>, bool>? confirmRelease = null, Func<Task>? beforeRecycle = null, Action<string>? reportProgress = null)
     {
         if (Remote.RemoteRepositoryPath.IsRemote(bookmark.Path))
             throw new InvalidOperationException("远端主机上的仓库不支持从 Windows 直接删除，请在远端设备删除或仅移除记录。");
+        reportProgress?.Invoke("正在检查本地仓库");
         string root = await git.OpenAsync(bookmark.Path);
         var dirs = (await git.Runner.RunAsync(root, ["rev-parse", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir"])).Output
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -34,6 +35,7 @@ public sealed class RepositoryLocalDeletion(GitRepositoryService git)
             if (worktrees.Output.Split('\0').Count(line => line.StartsWith("worktree ", StringComparison.Ordinal)) > 1)
                 throw new InvalidOperationException("此仓库还关联其他工作树，请先删除那些工作树后再删除本地文件。");
         }
+        reportProgress?.Invoke("正在检查目录占用");
         var locks = await Task.Run(() => DirectoryLocks.Inspect(root));
         if (locks.Holders.Count > 0)
         {
@@ -42,6 +44,7 @@ public sealed class RepositoryLocalDeletion(GitRepositoryService git)
             if (locks.Holders.Count > 0) throw new IOException("目录仍被以下程序占用，未删除：\n" + locks.Describe());
         }
         if (beforeRecycle is not null) await beforeRecycle();
+        reportProgress?.Invoke("正在将本地目录移到回收站");
         try
         {
             await Task.Run(() =>

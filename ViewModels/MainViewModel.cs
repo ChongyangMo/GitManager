@@ -151,12 +151,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _lifetimeCancellation.Dispose();
     }
 
-    public async Task ExecuteAsync(string message, Func<Task> action)
+    public async Task ExecuteAsync(string message, Func<Task> action, Action<string>? reportError = null)
     {
-        if (IsBusy) return;
+        if (IsBusy)
+        {
+            reportError?.Invoke("另一个操作正在进行，请稍后重试。");
+            return;
+        }
         if (IsRepositoryAutoUploading)
         {
             Status = "当前仓库正在自动同步，请稍后再执行写操作";
+            reportError?.Invoke(Status);
             return;
         }
         _repositoryOpenGeneration++;
@@ -174,7 +179,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             Status = AppLog.Clean(ex.Message);
             AppLog.Write(message + "失败", ex);
-            MessageBox.Show(Status, "操作未完成", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (reportError is null) MessageBox.Show(Status, "操作未完成", MessageBoxButton.OK, MessageBoxImage.Warning);
+            else reportError(Status);
         }
         finally
         {

@@ -19,15 +19,17 @@ public sealed partial class GitRepositoryService
         return string.Equals(fetch.FullName, push?.FullName, StringComparison.OrdinalIgnoreCase) ? new(remote, fetch) : null;
     }
 
-    internal async Task DeleteGitHubRepositoryAsync(string root, GitHubRepositoryDeletionTarget target, CancellationToken token)
+    internal async Task DeleteGitHubRepositoryAsync(string root, GitHubRepositoryDeletionTarget target, Action<string> reportProgress, CancellationToken token)
     {
+        reportProgress("正在核对 GitHub 仓库地址");
         var current = await ReadGitHubDeletionTargetAsync(root, token);
         if (current is null || current.RemoteName != target.RemoteName
             || !string.Equals(current.Address.FullName, target.Address.FullName, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("远程地址已变化，请重新打开删除窗口确认。");
 
+        reportProgress("正在读取 GitHub 登录凭据");
         using var client = await CreateGitHubClientAsync(root, current.Address, "请先通过 Git 凭据管理器登录有权删除此仓库的 GitHub 账号。", token);
-        await client.DeleteAsync(current.Address, token);
+        await client.DeleteAsync(current.Address, reportProgress, token);
         GitHubOptions.AutoCreateExcludedRepositories = GitHubOptions.AutoCreateExcludedRepositories.Append(current.Address.FullName)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         AppLog.Write("已删除 GitHub 仓库：" + current.Address.FullName);

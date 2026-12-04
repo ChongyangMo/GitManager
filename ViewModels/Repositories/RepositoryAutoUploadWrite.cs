@@ -8,6 +8,7 @@ namespace GitManager.ViewModels;
 public sealed partial class MainViewModel
 {
     private string? _autoUploadWriteRoot;
+    private TaskCompletionSource? _autoUploadWriteFinished;
     public bool IsRepositoryAutoUploading => _autoUploadWriteRoot is not null && IsCurrentRepository(_autoUploadWriteRoot);
     public bool CanWriteRepository => CanOperate && !IsRepositoryAutoUploading;
 
@@ -24,10 +25,12 @@ public sealed partial class MainViewModel
     private async Task WriteAutoUploadAsync(string root, IReadOnlyList<ChangedFile> files, GeneratedCommitMessage? summary, bool hasRemote, CancellationToken token)
     {
         // 自动上传和合并共用写保护，不占用前台导航和其他仓库的操作。
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _autoUploadWriteFinished = finished;
         _autoUploadWriteRoot = root;
-        NotifyAutoUploadActivity();
         try
         {
+            NotifyAutoUploadActivity();
             if (IsCurrentRepository(root))
             {
                 Status = "正在自动同步";
@@ -73,6 +76,8 @@ public sealed partial class MainViewModel
         finally
         {
             _autoUploadWriteRoot = null;
+            _autoUploadWriteFinished = null;
+            finished.TrySetResult();
             NotifyAutoUploadActivity();
             if (!_disposed)
             {

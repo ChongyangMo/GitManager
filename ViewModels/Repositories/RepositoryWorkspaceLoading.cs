@@ -109,7 +109,8 @@ public sealed partial class MainViewModel
         {
             var content = await read.Content;
             // 用户已切走的读取仍可用于下次打开，但不能覆盖已有草稿或当前页面。
-            if (!_disposed && Repository?.Path != root && !_workspaceCache.ContainsKey(root))
+            if (!_disposed && Repository?.Path != root && !_workspaceCache.ContainsKey(root)
+                && Settings.Value.Repositories.Contains(root, StringComparer.OrdinalIgnoreCase))
                 StoreWorkspace(root, new(content, "", []));
         }
         catch { /* 读取错误由当前页面或预读流程处理。 */ }
@@ -235,11 +236,13 @@ public sealed partial class MainViewModel
             {
                 if (_disposed) break;
                 if (Repository?.Path == bookmark.Path || _workspaceCache.ContainsKey(bookmark.Path)) continue;
+                if (!Settings.Value.Repositories.Contains(bookmark.Path, StringComparer.OrdinalIgnoreCase)) continue;
                 if (Services.Repositories.RepositoryPaths.IsMissingLocalDirectory(bookmark.Path)) continue;
                 try
                 {
                     var content = await GetWorkspaceRead(bookmark.Path, new()).Content;
-                    if (!_disposed && Repository?.Path != bookmark.Path && !_workspaceCache.ContainsKey(bookmark.Path))
+                    if (!_disposed && Repository?.Path != bookmark.Path && !_workspaceCache.ContainsKey(bookmark.Path)
+                        && Settings.Value.Repositories.Contains(bookmark.Path, StringComparer.OrdinalIgnoreCase))
                         StoreWorkspace(bookmark.Path, new(content, "", []));
                 }
                 catch (Exception ex) { AppLog.Write("预读本地仓库失败：" + bookmark.Name, ex); }

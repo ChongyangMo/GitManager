@@ -65,12 +65,13 @@ public partial class MainWindow
         { risks.Add("· 无法读取仓库状态：" + AppLog.Clean(ex.Message)); }
         if (bookmark.PendingPushCount is > 0) risks.Add($"· 有 {bookmark.PendingPushCount} 个本地提交尚未推送，远程没有这些提交");
         var dialog = new RepositoryDeletionDialog(bookmark, risks, remote) { Owner = OwnedWindows.OfType<Window>().FirstOrDefault(window => window.IsActive) ?? this };
-        if (dialog.ShowDialog() != true) return;
-        await ViewModel.RemoveRepositoryCopyAsync(bookmark, true, ConfirmDirectoryRelease, dialog.OptionValue ? remote : null);
+        dialog.DeleteAsync = (target, feedback) => ViewModel.RemoveRepositoryCopyAsync(bookmark, true,
+            holders => ConfirmDirectoryRelease(dialog, holders), target, feedback);
+        dialog.ShowDialog();
     }
 
     // 编译服务、资源管理器窗口等安全占用会自动解除；这里只询问需要结束的其他程序。
-    private bool ConfirmDirectoryRelease(IReadOnlyList<Services.Repositories.Copies.DirectoryLockHolder> holders) => Dispatcher.Invoke(() => MessageBox.Show(this,
+    private bool ConfirmDirectoryRelease(Window owner, IReadOnlyList<Services.Repositories.Copies.DirectoryLockHolder> holders) => Dispatcher.Invoke(() => MessageBox.Show(owner,
         "以下程序正在占用该目录：\n\n" + string.Join("\n", holders.Select(holder => "· " + holder))
         + "\n\n结束这些程序后继续删除？会先请求正常关闭，未响应再强制结束，未保存的内容可能丢失。",
         "目录被占用", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);

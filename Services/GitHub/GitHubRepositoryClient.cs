@@ -76,20 +76,44 @@ public sealed class GitHubRepositoryClient : IDisposable
         return await ReadVisibilityAsync(response, address, token);
     }
 
-    public async Task DeleteAsync(GitHubRepositoryAddress address, CancellationToken token = default)
+    public async Task DeleteAsync(GitHubRepositoryAddress address, Action<string> reportProgress, CancellationToken token = default)
     {
-        using var current = await _http.GetAsync(address.ApiPath, token);
+        reportProgress("正在检查 GitHub 删除权限");
+        using var current = await SendDeletionRequestAsync(HttpMethod.Get, address, token);
         if (!current.IsSuccessStatusCode) throw Failure(current);
         using var body = JsonDocument.Parse(await current.Content.ReadAsStringAsync(token));
         var repo = body.RootElement;
         CheckRepositoryAddress(repo, address);
         if (!HasAdminPermission(repo))
             throw new InvalidOperationException("当前 GitHub 账号没有此仓库的管理员权限。");
+        if (current.Headers.TryGetValues("X-OAuth-Scopes", out var header))
+        {
+            var scopes = header.SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToArray();
+            if (scopes.Length > 0 && !scopes.Contains("delete_repo", StringComparer.OrdinalIgnoreCase))
+                throw new InvalidOperationException("当前 GitHub 登录凭据缺少 delete_repo 权限。请在 Git 凭据管理器中改用有删库权限的令牌。");
+        }
 
-        using var removed = await _http.DeleteAsync(address.ApiPath, token);
+        reportProgress("正在请求 GitHub 删除仓库");
+        using var removed = await SendDeletionRequestAsync(HttpMethod.Delete, address, token);
         if (removed.StatusCode == HttpStatusCode.Forbidden)
             throw new InvalidOperationException("GitHub 拒绝删除。请检查令牌的删库权限及组织策略。");
         if (removed.StatusCode != HttpStatusCode.NoContent) throw Failure(removed);
+    }
+
+    private async Task<HttpResponseMessage> SendDeletionRequestAsync(HttpMethod method, GitHubRepositoryAddress address, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(method, address.ApiPath);
+        try { return await _http.SendAsync(request, token); }
+        catch (OperationCanceledException ex) when (!token.IsCancellationRequested)
+        {
+            throw new TimeoutException(method == HttpMethod.Delete ? "GitHub 删除请求超时。请确认远程仓库状态后再试。"
+                : "读取 GitHub 删除权限超时，请检查网络或代理。", ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException(method == HttpMethod.Delete ? "GitHub 删除请求连接中断。请确认远程仓库状态后再试。"
+                : "无法连接 GitHub 检查删除权限，请检查网络或代理。", ex);
+        }
     }
 
     public async Task<GitHubRepositoryVisibility> SetVisibilityAsync(GitHubRepositoryAddress address, bool isPrivate, CancellationToken token = default)

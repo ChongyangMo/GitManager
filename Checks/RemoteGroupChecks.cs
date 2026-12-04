@@ -99,7 +99,7 @@ internal static partial class Program
                 Check(list.SelectedItem is RepositoryBookmark selected && selected.Path == viewModel.Repository?.Path && viewModel.Repository?.Path == local,
                     "移入分组后仍选中当前仓库");
                 await CheckCachedSidebarAsync(settings.FilePath, githubB, cloud, gitlab);
-                await CheckRepositoryDeletionChoiceAsync(githubB, local, gitlab);
+                await CheckRepositoryDeletionChoiceAsync(window, githubB, local, gitlab);
                 SaveScreenshot(window, Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "sidebar-remote-groups.png"));
                 await viewModel.SetThemeAsync("Dark");
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
@@ -119,7 +119,7 @@ internal static partial class Program
         if (failure is not null) throw new InvalidOperationException("导航栏分组检查失败。", failure);
     }
 
-    private static async Task CheckRepositoryDeletionChoiceAsync(string githubPath, string localPath, string gitlabPath)
+    private static async Task CheckRepositoryDeletionChoiceAsync(Window owner, string githubPath, string localPath, string gitlabPath)
     {
         var target = await Git.ReadGitHubDeletionTargetAsync(githubPath);
         Check(target?.RemoteName == "origin" && target.Address.FullName == "example/github-b",
@@ -138,8 +138,51 @@ internal static partial class Program
         try
         {
             Check(await Git.ReadGitHubDeletionTargetAsync(githubPath) is null, "推送与拉取目标不一致时不能同时删除远程");
+            await CheckRepositoryDeletionFailureAsync(owner, githubPath, target!);
         }
         finally { await Runner.RunAsync(githubPath, ["config", "--unset-all", "remote.origin.pushurl"]); }
+    }
+
+    private static async Task CheckRepositoryDeletionFailureAsync(Window owner, string path, GitHubRepositoryDeletionTarget previousTarget)
+    {
+        var settings = new SettingsStore(Path.Combine(CheckDirectories.Create("RepositoryDeletion"), "settings.json"));
+        settings.Value.Repositories = [path];
+        using var model = new MainViewModel(settings);
+        var bookmark = model.Repositories.Single();
+        var dialog = new RepositoryDeletionDialog(bookmark, [], previousTarget) { Owner = owner };
+        var deletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var verified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.DeleteAsync = async (target, feedback) =>
+        {
+            bool removed = await model.RemoveRepositoryCopyAsync(bookmark, true, remoteTarget: target, feedback: feedback);
+            deletion.SetResult(removed);
+            return removed;
+        };
+        dialog.Loaded += async (_, _) =>
+        {
+            try
+            {
+                var option = (CheckBox)dialog.FindName("OptionBox");
+                var submit = (Button)dialog.FindName("SubmitButton");
+                option.IsChecked = true;
+                submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var progress = (FrameworkElement)dialog.FindName("ProgressPanel");
+                var stage = (TextBlock)dialog.FindName("ProgressText");
+                var elapsed = (TextBlock)dialog.FindName("ProgressTime");
+                Check(progress.IsVisible && stage.Text.StartsWith("正在") && elapsed.Text.StartsWith("已用"),
+                    "确认后在弹窗内显示当前删除阶段和已用时间");
+                Check(!await deletion.Task.WaitAsync(TimeSpan.FromSeconds(10)) && dialog.IsVisible
+                    && progress.Visibility == Visibility.Collapsed
+                    && ((TextBlock)dialog.FindName("ErrorText")).Text.Contains("远程地址已变化")
+                    && Directory.Exists(path) && model.Repositories.Contains(bookmark),
+                    "确认后发生实际的远程配置变更时保留弹窗和本地仓库，并在窗内显示原因");
+                verified.SetResult();
+            }
+            catch (Exception ex) { verified.SetException(ex); }
+            finally { dialog.Close(); }
+        };
+        dialog.ShowDialog();
+        await verified.Task;
     }
 
     private static async Task CheckCachedSidebarAsync(string settingsPath, string githubPath, string cloudPath, string gitlabPath)

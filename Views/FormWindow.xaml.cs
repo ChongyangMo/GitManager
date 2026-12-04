@@ -56,11 +56,13 @@ public partial class FormWindow : Window
     {
         if (sender is PasswordBox { DataContext: FormField field } password) field.Value = password.Password;
     }
-    private void SaveClicked(object sender, RoutedEventArgs e)
+    protected virtual Task<bool> SubmitAsync() => Task.FromResult(true);
+
+    private async void SaveClicked(object sender, RoutedEventArgs e)
     {
         string? error = Fields.FirstOrDefault(field => field.Required && string.IsNullOrWhiteSpace(field.Value)) is { } missing ? "请填写" + missing.Label + "。" : Validate?.Invoke();
         if (error is not null) { ErrorText.Text = error; return; }
-        DialogResult = true;
+        if (await SubmitAsync()) DialogResult = true;
     }
     private void BrowseClicked(object sender, RoutedEventArgs e)
     {

@@ -50,6 +50,20 @@ internal static partial class Program
             while (!File.Exists(Path.Combine(local, ".git", "push-started")) && !upload.IsCompleted && DateTimeOffset.UtcNow < deadline)
                 await Task.Delay(20);
             Check(File.Exists(Path.Combine(local, ".git", "push-started")) && !upload.IsCompleted, "真实自动推送已进入钩子等待");
+            using (var cancelDeletion = new CancellationTokenSource())
+            {
+                string progress = "";
+                var bookmark = model.Repositories.Single(item => item.Path == local);
+                var removal = model.RemoveRepositoryCopyAsync(bookmark, true, feedback: new(
+                    (message, canCancel) => { if (canCancel) progress = message; },
+                    message => throw new InvalidOperationException(message), cancelDeletion.Token));
+                Check(progress.Contains("等待自动同步") && !removal.IsCompleted, "确认删除后等待真实推送，并允许取消");
+                cancelDeletion.Cancel();
+                bool cancelled = false;
+                try { await removal; }
+                catch (OperationCanceledException) { cancelled = true; }
+                Check(cancelled && Directory.Exists(local) && model.Repositories.Contains(bookmark), "取消等待后保留目录和仓库记录");
+            }
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             var list = (ListBox)window.FindName("RepositoryList");
             var tabs = (TabControl)window.FindName("WorkspaceTabs");
