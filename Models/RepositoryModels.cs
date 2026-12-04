@@ -7,6 +7,8 @@ namespace GitManager.Models;
 public sealed class RepositoryBookmark(string path) : ObservableObject
 {
     private string? _displayName;
+    private RepositorySidebarFolder? _sidebarFolder;
+    private bool _usesDirectoryName;
     private string _hostLabel = "";
     private bool _hasNameConflict;
     private string _conflictHint = "";
@@ -50,12 +52,23 @@ public sealed class RepositoryBookmark(string path) : ObservableObject
         string actual = Services.Repositories.RepositoryPaths.Actual(Path);
         if (!Set(ref _path, actual, nameof(Path))) return false;
         Notify(nameof(Name));
+        Notify(nameof(DefaultName));
         Notify(nameof(IsRemote));
         Notify(nameof(HostBadge));
         Notify(nameof(DisplayPath));
         return true;
     }
-    public string Name => _displayName ?? RemoteRepositoryPath.FileName(Path);
+    public string Name => UsesDirectoryName ? RemoteRepositoryPath.FileName(Path) : DefaultName;
+    internal string DefaultName => _displayName ?? RemoteRepositoryPath.FileName(Path);
+    public bool UsesDirectoryName => _usesDirectoryName;
+    public RepositorySidebarFolder? SidebarFolder => _sidebarFolder;
+    public object SidebarGroup => (object?)SidebarFolder ?? RemoteGroup;
+
+    internal void UpdateSidebarPreferences(RepositorySidebarFolder? folder, bool usesDirectoryName)
+    {
+        if (Set(ref _sidebarFolder, folder, nameof(SidebarFolder))) Notify(nameof(SidebarGroup));
+        if (Set(ref _usesDirectoryName, usesDirectoryName, nameof(UsesDirectoryName))) Notify(nameof(Name));
+    }
     public string? RepositoryTarget => _repositoryTarget;
     internal int SidebarRefreshVersion { get; set; }
     public bool HasNameConflict { get => _hasNameConflict; private set => Set(ref _hasNameConflict, value); }
@@ -67,7 +80,9 @@ public sealed class RepositoryBookmark(string path) : ObservableObject
     }
     public void UpdateDisplayName(string? name)
     {
-        if (Set(ref _displayName, string.IsNullOrWhiteSpace(name) ? null : name)) Notify(nameof(Name));
+        if (!Set(ref _displayName, string.IsNullOrWhiteSpace(name) ? null : name)) return;
+        Notify(nameof(DefaultName));
+        Notify(nameof(Name));
     }
     public void UpdateRepositoryIdentity(string remote)
         => UpdateRepositoryIdentity(remote, RepositoryDisplayName.FromRemote(remote));
@@ -79,11 +94,18 @@ public sealed class RepositoryBookmark(string path) : ObservableObject
         bool targetChanged = _repositoryTarget != target;
         _displayName = name;
         _repositoryTarget = target;
-        if (nameChanged) Notify(nameof(Name));
+        if (nameChanged)
+        {
+            Notify(nameof(DefaultName));
+            Notify(nameof(Name));
+        }
         if (targetChanged) Notify(nameof(RepositoryTarget));
     }
-    public string RemoteGroup { get => _remoteGroup; private set => Set(ref _remoteGroup, value); }
-    public void UpdateRemoteGroup(string group) => RemoteGroup = group;
+    public string RemoteGroup => _remoteGroup;
+    public void UpdateRemoteGroup(string group)
+    {
+        if (Set(ref _remoteGroup, group, nameof(RemoteGroup)) && SidebarFolder is null) Notify(nameof(SidebarGroup));
+    }
     private string _remoteGroup = "";
     // 导航栏组内排序值：同一套系统的仓库相邻。
     public int ListOrder { get => _listOrder; private set => Set(ref _listOrder, value); }

@@ -13,14 +13,19 @@ public sealed partial class MainViewModel
         if (e.OldItems is not null)
             foreach (RepositoryBookmark bookmark in e.OldItems) bookmark.PropertyChanged -= RepositoryBookmarkChanged;
         if (e.NewItems is not null)
-            foreach (RepositoryBookmark bookmark in e.NewItems) bookmark.PropertyChanged += RepositoryBookmarkChanged;
+            foreach (RepositoryBookmark bookmark in e.NewItems)
+            {
+                ApplyRepositorySidebarPreferences(bookmark);
+                bookmark.PropertyChanged += RepositoryBookmarkChanged;
+            }
         UpdateRepositoryNameConflicts();
         UpdateRepositoryListOrder();
     }
 
     private void RepositoryBookmarkChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(RepositoryBookmark.Name) or nameof(RepositoryBookmark.RepositoryTarget)) UpdateRepositoryNameConflicts();
+        if (sender is RepositoryBookmark bookmark && e.PropertyName == nameof(RepositoryBookmark.Path)) ApplyRepositorySidebarPreferences(bookmark);
+        if (e.PropertyName is nameof(RepositoryBookmark.DefaultName) or nameof(RepositoryBookmark.RepositoryTarget)) UpdateRepositoryNameConflicts();
         if (e.PropertyName is nameof(RepositoryBookmark.Name) or nameof(RepositoryBookmark.RemoteGroup)) UpdateRepositoryListOrder();
     }
 
@@ -33,7 +38,7 @@ public sealed partial class MainViewModel
 
     private void UpdateRepositoryNameConflicts()
     {
-        foreach (var nameGroup in Repositories.GroupBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (var nameGroup in Repositories.GroupBy(item => item.DefaultName, StringComparer.OrdinalIgnoreCase))
         {
             foreach (var targetGroup in nameGroup.GroupBy(item => item.RepositoryTarget, StringComparer.OrdinalIgnoreCase))
             {
@@ -53,6 +58,6 @@ public sealed partial class MainViewModel
     }
 
     public IReadOnlyList<RepositoryBookmark> GetSameNameRepositories(RepositoryBookmark bookmark)
-        => bookmark.RepositoryTarget is null ? [] : Repositories.Where(item => string.Equals(item.Name, bookmark.Name, StringComparison.OrdinalIgnoreCase)
+        => bookmark.RepositoryTarget is null ? [] : Repositories.Where(item => string.Equals(item.DefaultName, bookmark.DefaultName, StringComparison.OrdinalIgnoreCase)
             && string.Equals(item.RepositoryTarget, bookmark.RepositoryTarget, StringComparison.OrdinalIgnoreCase)).ToArray();
 }

@@ -69,7 +69,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsShowingReadme { get => _isShowingReadme; set => Set(ref _isShowingReadme, value); }
     public bool IsPreviewExpanded { get => _isPreviewExpanded; set => Set(ref _isPreviewExpanded, value); }
     public bool IsSidebarExpanded { get => _isSidebarExpanded; set => Set(ref _isSidebarExpanded, value); }
-    public string RepositorySearchText { get => _repositorySearchText; set => Set(ref _repositorySearchText, value ?? ""); }
+    public string RepositorySearchText
+    {
+        get => _repositorySearchText;
+        set { if (Set(ref _repositorySearchText, value ?? "")) Notify(nameof(HasRepositorySearch)); }
+    }
+    public bool HasRepositorySearch => !string.IsNullOrWhiteSpace(RepositorySearchText);
     public bool DiffUnifiedMode
     {
         get => Settings.Value.DiffUnifiedMode;

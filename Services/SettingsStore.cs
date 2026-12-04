@@ -10,6 +10,8 @@ public sealed class AppSettings
     public GitExecutionOptions GitExecution { get; set; } = new();
     public List<string> Repositories { get; set; } = [];
     public Dictionary<string, RepositorySidebarMetadata> RepositorySidebarCache { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<RepositorySidebarFolder> RepositoryFolders { get; set; } = [];
+    public List<string> RepositoryDirectoryNames { get; set; } = [];
     public List<string> ManuallyAddedDependencyRepositories { get; set; } = [];
     public string? LastRepository { get; set; }
     public string Theme { get; set; } = "System";
@@ -55,6 +57,9 @@ public sealed class SettingsStore
         string source = File.Exists(FilePath) ? FilePath : Path.Combine(AppContext.BaseDirectory, "appsettings.json");
         Value = File.Exists(source) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(source)) ?? throw new InvalidDataException("配置文件内容为空。") : new();
         Value.Repositories ??= [];
+        Value.RepositoryFolders = (Value.RepositoryFolders ?? []).Where(folder => !string.IsNullOrWhiteSpace(folder?.Name)).ToList();
+        foreach (var folder in Value.RepositoryFolders) folder.Repositories ??= [];
+        Value.RepositoryDirectoryNames ??= [];
         Value.ManuallyAddedDependencyRepositories ??= [];
         Value.GitExecution ??= new();
         Value.GitHub ??= new();
