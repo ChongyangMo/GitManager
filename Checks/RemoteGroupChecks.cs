@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -146,10 +147,10 @@ internal static partial class Program
                 if (FindGroup(VisualTreeHelper.GetChild(parent, i), group) is { } child) return child;
             return null;
         }
-        Visibility? FolderContents()
+        Visibility? FolderContents(CollectionViewGroup? group = null)
         {
             window.UpdateLayout();
-            var item = FindGroup(window, FolderGroup());
+            var item = FindGroup(window, group ?? FolderGroup());
             return item is null ? null : (item.Template.FindName("FolderContents", item) as ItemsPresenter)?.Visibility;
         }
         Check(FolderGroup().ItemCount == 0 && model.ValidateRepositoryFolderName("yingchui") is not null, "空文件夹可见，避免建立同名文件夹");
@@ -192,6 +193,35 @@ internal static partial class Program
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         Check(FolderGroup().ItemCount == 3 && view.Count == 3 && FolderContents() == Visibility.Visible, "搜索时显示折叠文件夹中的匹配仓库");
         model.RepositorySearchText = "";
+
+        void ClickRepositoryMenuItem(RepositoryBookmark bookmark, string header)
+        {
+            window.UpdateLayout();
+            var list = (ListBox)window.FindName("RepositoryList");
+            var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(bookmark);
+            typeof(MainWindow).GetMethod("RepositoryContextMenuOpening", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(window, [row, null]);
+            row.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, header))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        }
+
+        ClickRepositoryMenuItem(quickBookmark, "归档");
+        model.SetRepositoryArchived(iosBookmark, true);
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        var archive = view.Groups.Cast<CollectionViewGroup>().Last();
+        Check(archive.Name is RepositorySidebarFolder { Name: "归档", IsExpanded: false }
+            && archive.Items.OfType<RepositoryBookmark>().ToHashSet().SetEquals([quickBookmark, iosBookmark])
+            && FolderContents(archive) == Visibility.Collapsed && FolderGroup().ItemCount == 2, "归档仓库收进侧栏最底部的折叠文件夹");
+        using (var restarted = new MainViewModel(new SettingsStore(model.Settings.FilePath)))
+            Check(restarted.Repositories.Single(item => item.Path == ios).SidebarFolder is { Name: "归档", IsExpanded: false },
+                "重开后保留归档状态，归档文件夹默认折叠");
+        model.SetRepositoryFolderExpanded((RepositorySidebarFolder)archive.Name, true);
+        ClickRepositoryMenuItem(quickBookmark, "取消归档");
+        model.SetRepositoryArchived(iosBookmark, false);
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Check(iosBookmark.SidebarFolder == folder && quickBookmark.SidebarFolder is null
+            && model.Settings.Value.ArchivedRepositories.Count == 0 && Directory.Exists(quickTransfer), "取消归档后返回原分组，仓库目录保留");
+
         model.RenameRepositoryFolder(folder, "鹰锤");
         model.RemoveRepositoryFolder(folder);
         await model.RemoveRepositoryCopyAsync(quickBookmark, false);

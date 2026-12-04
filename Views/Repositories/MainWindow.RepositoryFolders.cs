@@ -48,6 +48,11 @@ public partial class MainWindow
     private void RepositoryFolderMenuOpening(object sender, ContextMenuEventArgs e)
     {
         if (sender is not Button { DataContext: CollectionViewGroup { Name: RepositorySidebarFolder folder }, ContextMenu: { } menu }) return;
+        if (folder.IsArchive)
+        {
+            e.Handled = true;
+            return;
+        }
         menu.Items.Clear();
         var rename = new MenuItem { Header = "重命名文件夹…" };
         rename.Click += (_, _) => EditRepositoryFolderName(folder);
@@ -59,7 +64,12 @@ public partial class MainWindow
 
     private void AddRepositoryOrganizationMenu(ContextMenu menu, RepositoryBookmark bookmark)
     {
-        if (ViewModel.RepositoryFolders.Count > 0)
+        bool archived = bookmark.SidebarFolder?.IsArchive == true;
+        var archive = new MenuItem { Header = archived ? "取消归档" : "归档", CommandParameter = bookmark };
+        archive.Click += (_, _) => SaveRepositoryOrganization(() => ViewModel.SetRepositoryArchived(bookmark, !archived));
+        menu.Items.Add(archive);
+
+        if (!archived && ViewModel.RepositoryFolders.Count > 0)
         {
             var move = new MenuItem { Header = "移到文件夹" };
             foreach (var folder in ViewModel.RepositoryFolders)
@@ -86,7 +96,7 @@ public partial class MainWindow
         var threeInOne = new MenuItem { Header = "标记为三合一仓库", IsCheckable = true, IsChecked = bookmark.IsThreeInOne };
         threeInOne.Click += (_, _) => SaveRepositoryOrganization(() => ViewModel.SetRepositoryThreeInOne(bookmark, threeInOne.IsChecked));
         menu.Items.Add(threeInOne);
-        if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+        menu.Items.Add(new Separator());
     }
 
     private void SaveRepositoryOrganization(Action save)

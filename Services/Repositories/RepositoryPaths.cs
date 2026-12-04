@@ -54,13 +54,16 @@ public static class RepositoryPaths
     public static bool Refresh(AppSettings settings)
     {
         var repositories = settings.Repositories.Select(Actual).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var archived = settings.ArchivedRepositories.Select(Actual).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var ignored = settings.IgnoredRepositories.Select(Actual).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var manual = settings.ManuallyAddedDependencyRepositories.Select(Actual).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         string? last = settings.LastRepository is null ? null : Actual(settings.LastRepository);
         bool changed = !repositories.SequenceEqual(settings.Repositories, StringComparer.Ordinal)
+            || !archived.SequenceEqual(settings.ArchivedRepositories, StringComparer.Ordinal)
             || !manual.SequenceEqual(settings.ManuallyAddedDependencyRepositories, StringComparer.Ordinal)
             || !ignored.SequenceEqual(settings.IgnoredRepositories, StringComparer.Ordinal) || last != settings.LastRepository;
         settings.Repositories = repositories;
+        settings.ArchivedRepositories = archived;
         settings.ManuallyAddedDependencyRepositories = manual;
         settings.IgnoredRepositories = ignored;
         settings.LastRepository = last;

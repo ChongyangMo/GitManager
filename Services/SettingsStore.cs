@@ -11,6 +11,7 @@ public sealed class AppSettings
     public List<string> Repositories { get; set; } = [];
     public Dictionary<string, RepositorySidebarMetadata> RepositorySidebarCache { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<RepositorySidebarFolder> RepositoryFolders { get; set; } = [];
+    public List<string> ArchivedRepositories { get; set; } = [];
     public List<string> RepositoryDirectoryNames { get; set; } = [];
     public Dictionary<string, bool> RepositoryThreeInOneOverrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> ManuallyAddedDependencyRepositories { get; set; } = [];
@@ -60,6 +61,7 @@ public sealed class SettingsStore
         Value.Repositories ??= [];
         Value.RepositoryFolders = (Value.RepositoryFolders ?? []).Where(folder => !string.IsNullOrWhiteSpace(folder?.Name)).ToList();
         foreach (var folder in Value.RepositoryFolders) folder.Repositories ??= [];
+        Value.ArchivedRepositories ??= [];
         Value.RepositoryDirectoryNames ??= [];
         Value.RepositoryThreeInOneOverrides = new Dictionary<string, bool>(Value.RepositoryThreeInOneOverrides ?? [], StringComparer.OrdinalIgnoreCase);
         Value.ManuallyAddedDependencyRepositories ??= [];

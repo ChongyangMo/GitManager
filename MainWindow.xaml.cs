@@ -125,10 +125,15 @@ public partial class MainWindow : Window
     {
         public int Compare(object? x, object? y)
         {
-            bool firstFolder = (x as CollectionViewGroup)?.Name is RepositorySidebarFolder;
-            bool secondFolder = (y as CollectionViewGroup)?.Name is RepositorySidebarFolder;
+            object? first = (x as CollectionViewGroup)?.Name;
+            object? second = (y as CollectionViewGroup)?.Name;
+            bool firstArchive = first is RepositorySidebarFolder { IsArchive: true };
+            bool secondArchive = second is RepositorySidebarFolder { IsArchive: true };
+            if (firstArchive || secondArchive) return firstArchive.CompareTo(secondArchive);
+            bool firstFolder = first is RepositorySidebarFolder;
+            bool secondFolder = second is RepositorySidebarFolder;
             if (firstFolder || secondFolder) return secondFolder.CompareTo(firstFolder);
-            string a = (x as CollectionViewGroup)?.Name as string ?? "", b = (y as CollectionViewGroup)?.Name as string ?? "";
+            string a = first as string ?? "", b = second as string ?? "";
             int order = Services.Repositories.RepositoryRemoteGroup.Order(a).CompareTo(Services.Repositories.RepositoryRemoteGroup.Order(b));
             return order != 0 ? order : StringComparer.OrdinalIgnoreCase.Compare(a, b);
         }

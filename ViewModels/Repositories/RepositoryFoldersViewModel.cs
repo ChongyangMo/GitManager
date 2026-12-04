@@ -4,14 +4,30 @@ namespace GitManager.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    private readonly RepositorySidebarFolder _archiveFolder = new() { Name = "归档", IsArchive = true, IsExpanded = false };
+
     public IReadOnlyList<RepositorySidebarFolder> RepositoryFolders => Settings.Value.RepositoryFolders;
 
     private void ApplyRepositorySidebarPreferences(RepositoryBookmark bookmark)
     {
-        var folder = RepositoryFolders.FirstOrDefault(item => item.Repositories.Contains(bookmark.Path, StringComparer.OrdinalIgnoreCase));
+        var folder = Settings.Value.ArchivedRepositories.Contains(bookmark.Path, StringComparer.OrdinalIgnoreCase)
+            ? _archiveFolder
+            : RepositoryFolders.FirstOrDefault(item => item.Repositories.Contains(bookmark.Path, StringComparer.OrdinalIgnoreCase));
         bool useDirectoryName = Settings.Value.RepositoryDirectoryNames.Contains(bookmark.Path, StringComparer.OrdinalIgnoreCase);
         bool? threeInOneOverride = Settings.Value.RepositoryThreeInOneOverrides.TryGetValue(bookmark.Path, out bool enabled) ? enabled : null;
         bookmark.UpdateSidebarPreferences(folder, useDirectoryName, threeInOneOverride);
+    }
+
+    public void SetRepositoryArchived(RepositoryBookmark bookmark, bool archived)
+    {
+        if ((bookmark.SidebarFolder == _archiveFolder) == archived || !Repositories.Contains(bookmark)) return;
+
+        var previous = Settings.Value.ArchivedRepositories;
+        Settings.Value.ArchivedRepositories = archived
+            ? [.. previous, bookmark.Path]
+            : previous.Where(path => !string.Equals(path, bookmark.Path, StringComparison.OrdinalIgnoreCase)).ToList();
+        SaveRepositoryOrganization(() => Settings.Value.ArchivedRepositories = previous);
+        ApplyRepositorySidebarPreferences(bookmark);
     }
 
     public string? ValidateRepositoryFolderName(string name, RepositorySidebarFolder? current = null)
@@ -53,13 +69,13 @@ public sealed partial class MainViewModel
     {
         bool previous = folder.IsExpanded;
         folder.IsExpanded = expanded;
-        SaveRepositoryOrganization(() => folder.IsExpanded = previous);
+        if (!folder.IsArchive) SaveRepositoryOrganization(() => folder.IsExpanded = previous);
     }
 
     public void MoveRepositoryToFolder(RepositoryBookmark bookmark, RepositorySidebarFolder? folder)
     {
         var previousFolder = bookmark.SidebarFolder;
-        if (previousFolder == folder) return;
+        if (previousFolder == folder || previousFolder == _archiveFolder) return;
         if (folder is not null && !RepositoryFolders.Contains(folder)) throw new InvalidOperationException("文件夹已移除。");
         var previousMembers = previousFolder?.Repositories;
         var destinationMembers = folder?.Repositories;
