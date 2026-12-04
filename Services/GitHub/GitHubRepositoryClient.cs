@@ -6,12 +6,14 @@ using System.Text.Json;
 
 namespace GitManager.Services.GitHub;
 
-public sealed class GitHubRepositoryClient : IDisposable
+public sealed partial class GitHubRepositoryClient : IDisposable
 {
     private readonly HttpClient _http;
+    private readonly bool _usesClassicScopes;
 
     public GitHubRepositoryClient(string token, string proxyUrl)
     {
+        _usesClassicScopes = token.StartsWith("ghp_", StringComparison.Ordinal) || token.StartsWith("gho_", StringComparison.Ordinal);
         var proxy = ServiceCloud.ServiceCloudClient.ParseProxy(proxyUrl);
         _http = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = proxy is not null,
             Proxy = proxy is null ? null : new WebProxy(proxy) })
@@ -86,12 +88,8 @@ public sealed class GitHubRepositoryClient : IDisposable
         CheckRepositoryAddress(repo, address);
         if (!HasAdminPermission(repo))
             throw new InvalidOperationException("当前 GitHub 账号没有此仓库的管理员权限。");
-        if (current.Headers.TryGetValues("X-OAuth-Scopes", out var header))
-        {
-            var scopes = header.SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToArray();
-            if (scopes.Length > 0 && !scopes.Contains("delete_repo", StringComparer.OrdinalIgnoreCase))
-                throw new InvalidOperationException("当前 GitHub 登录凭据缺少 delete_repo 权限。请在 Git 凭据管理器中改用有删库权限的令牌。");
-        }
+        if (ReadDeleteScope(current) == false)
+            throw new InvalidOperationException("当前 GitHub 凭据缺少 delete_repo 权限。请在设置的 GitHub 栏保存有删库权限的令牌。");
 
         reportProgress("正在请求 GitHub 删除仓库");
         using var removed = await SendDeletionRequestAsync(HttpMethod.Delete, address, token);
@@ -150,7 +148,7 @@ public sealed class GitHubRepositoryClient : IDisposable
 
     private static InvalidOperationException Failure(HttpResponseMessage response) => new(response.StatusCode switch
     {
-        HttpStatusCode.Unauthorized => "GitHub 登录已失效，请通过 Git 凭据管理器重新登录。",
+        HttpStatusCode.Unauthorized => "GitHub 登录凭据已失效，请更新令牌或重新登录。",
         HttpStatusCode.Forbidden => "当前 GitHub 凭据没有此操作的权限，或请求受到限制，请检查账号授权。",
         HttpStatusCode.NotFound => "GitHub 账号或仓库不可访问，请检查远程地址和登录账号。",
         HttpStatusCode.UnprocessableEntity => "GitHub 未能创建仓库，同名仓库可能已存在但当前账号无权访问，请检查账号授权。",

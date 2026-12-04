@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using GitManager.Services;
 using GitManager.ViewModels;
@@ -113,6 +114,14 @@ internal static partial class Program
         await Task.Delay(500);
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         SaveScreenshot(window, Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "settings-ai-dark.png"));
+
+        window.ViewModel.SelectedSectionKey = "Services";
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        var githubRepository = (TextBox)window.FindName("GitHubPermissionRepositoryBox");
+        var githubToken = (PasswordBox)window.FindName("GitHubManagementTokenBox");
+        var saveGitHubToken = (Button)window.FindName("SaveGitHubManagementTokenButton");
+        Check(githubRepository.IsVisible && githubToken.IsVisible && githubToken.Password.Length == 0 && !saveGitHubToken.IsEnabled,
+            "GitHub 设置可选择仓库并管理令牌，已保存的密码不会显示在输入框");
 
         ThemeService.Apply("Light");
         window.ViewModel.SelectedSectionKey = "Sync";

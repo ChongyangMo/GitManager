@@ -18,7 +18,12 @@ public sealed record GitHubRepositoryAddress(string Owner, string Name)
             && (uri.Scheme == "ssh" ? uri.UserInfo is "" or "git" : uri.UserInfo.Length == 0)
             && uri.IsDefaultPort) path = uri.AbsolutePath.TrimStart('/');
         else return null;
-        path = path.TrimEnd('/');
+        return ParseName(path);
+    }
+
+    public static GitHubRepositoryAddress? ParseName(string path)
+    {
+        path = path.Trim().TrimEnd('/');
         if (path.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) path = path[..^4];
         string[] parts = path.Split('/');
         if (parts.Length != 2 || parts.Any(part => part is "." or ".." || !Regex.IsMatch(part, @"\A[A-Za-z0-9_.-]+\z"))) return null;

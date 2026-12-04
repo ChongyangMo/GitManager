@@ -28,7 +28,7 @@ public sealed partial class GitRepositoryService
             throw new InvalidOperationException("远程地址已变化，请重新打开删除窗口确认。");
 
         reportProgress("正在读取 GitHub 登录凭据");
-        using var client = await CreateGitHubClientAsync(root, current.Address, "请先通过 Git 凭据管理器登录有权删除此仓库的 GitHub 账号。", token);
+        using var client = await CreateGitHubManagementClientAsync(root, current.Address, token);
         await client.DeleteAsync(current.Address, reportProgress, token);
         GitHubOptions.AutoCreateExcludedRepositories = GitHubOptions.AutoCreateExcludedRepositories.Append(current.Address.FullName)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();

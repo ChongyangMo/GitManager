@@ -24,16 +24,20 @@ public sealed partial class GitRepositoryService
     private Task<GitHub.GitHubRepositoryClient> CreateGitHubClientAsync(string? root, GitHub.GitHubRepositoryAddress address, string missingCredential, CancellationToken token)
         => CreateGitHubClientAsync(root, address.HttpsUrl, missingCredential, token);
 
-    private async Task<GitHub.GitHubRepositoryClient> CreateGitHubClientAsync(string? root, string httpsUrl, string missingCredential, CancellationToken token)
+    private async Task<GitHub.GitHubRepositoryClient> CreateGitHubClientAsync(string? root, string httpsUrl, string missingCredential, CancellationToken token,
+        string? managementToken = null)
     {
         // GitHub API 请求从 Windows 本机发出；远端主机仓库直接复用 Windows 本机的 Git 凭据管理器和代理配置。
         string? credentialRoot = Remote.RemoteRepositoryPath.IsRemote(root) ? null : root;
         // 复用 Git 凭据管理器，令牌只在内存中使用，不写入配置或日志。
-        var credential = await Runner.RunAsync(credentialRoot, ["-c", "credential.interactive=false", "credential", "fill"], true, token,
-            standardInput: "url=" + httpsUrl + "\n\n");
-        string? secret = credential.Output.Split('\n').FirstOrDefault(line => line.StartsWith("password=", StringComparison.Ordinal))?[9..].TrimEnd('\r');
-        if (credential.ExitCode != 0 || string.IsNullOrEmpty(secret))
-            throw new InvalidOperationException(missingCredential);
+        string? secret = managementToken;
+        if (secret is null)
+        {
+            var credential = await Runner.RunAsync(credentialRoot, ["-c", "credential.interactive=false", "credential", "fill"], true, token,
+                standardInput: "url=" + httpsUrl + "\n\n");
+            secret = credential.Output.Split('\n').FirstOrDefault(line => line.StartsWith("password=", StringComparison.Ordinal))?[9..].TrimEnd('\r');
+            if (credential.ExitCode != 0 || string.IsNullOrEmpty(secret)) throw new InvalidOperationException(missingCredential);
+        }
         string proxy = GitHubOptions.ProxyUrl;
         if (string.IsNullOrWhiteSpace(proxy))
         {
