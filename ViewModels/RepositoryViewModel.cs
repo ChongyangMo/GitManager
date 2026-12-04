@@ -46,7 +46,7 @@ public sealed partial class MainViewModel
     private async Task RefreshCoreAsync()
     {
         bool sameRepository = string.Equals(_snapshotRoot, Root, StringComparison.OrdinalIgnoreCase);
-        var content = await GetWorkspaceRead(Root, sameRepository ? CaptureWorkspaceSelection() : new());
+        var content = await GetWorkspaceRead(Root, sameRepository ? CaptureWorkspaceSelection() : new()).Content;
         ApplyWorkspace(new(content, CommitMessage, sameRepository ? UncheckedChangePaths() : []));
         SetWorkspaceLoadError("");
         SetWorkspaceLoading(false);

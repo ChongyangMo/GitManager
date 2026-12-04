@@ -79,6 +79,7 @@ public sealed partial class MainViewModel
 
     private void ClearWorkspace()
     {
+        _hasLocalWorkspacePreview = false;
         _snapshotRoot = null; _hasHead = false;
         Branch = Remote = UserName = UserEmail = CommitMessage = "";
         Changes.Clear(); History.Clear(); HistoryFiles.Clear(); Branches.Clear();

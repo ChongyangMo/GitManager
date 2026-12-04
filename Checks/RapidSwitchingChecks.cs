@@ -32,10 +32,17 @@ internal static partial class Program
             {
                 Check(repositories.Length > 8, "使用超过原缓存上限的真实仓库验证");
                 var list = (ListBox)window.FindName("RepositoryList");
+                string firstHead = (await Runner.RunAsync(repositories[0], ["rev-parse", "HEAD"])).Output.Trim();
+                var coldSwitch = Stopwatch.StartNew();
                 list.SelectedItem = model.Repositories.First(item => item.Path == repositories[0]);
                 window.UpdateLayout();
-                Check(model.IsWorkspaceLoading && ((FrameworkElement)window.FindName("WorkspaceTabs")).IsVisible,
+                Check(model.IsWorkspaceRefreshing && ((FrameworkElement)window.FindName("WorkspaceTabs")).IsVisible,
                     "首次读取立即显示工作区，不隐藏为黑屏");
+                while (model.IsWorkspaceOverlayVisible && coldSwitch.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(10);
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+                Check(!model.IsWorkspaceOverlayVisible && model.History.FirstOrDefault()?.Hash == firstHead,
+                    "首次打开直接显示当前仓库的真实本地历史");
+                Console.WriteLine($"首次显示本地列表：{Path.GetFileName(repositories[0])}，耗时 {coldSwitch.ElapsedMilliseconds} 毫秒");
                 SaveScreenshot(window, Path.Combine("artifacts", "rapid-switching-cold.png"));
 
                 // 不等待读取，直接连续点击，覆盖切走后才完成读取的情况。

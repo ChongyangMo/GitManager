@@ -28,6 +28,16 @@ public sealed class GitRunner
     private const uint FailCriticalErrors = 0x0001, NoGpFaultErrorBox = 0x0002;
     // 一次刷新会并发读取多项状态，每个 git 还会带起包装进程和控制台宿主，限制总数以免瞬间耗尽系统资源。
     private static readonly SemaphoreSlim Slots = new(6);
+    private static readonly SemaphoreSlim RegularSlots = new(4);
+    private static readonly AsyncLocal<Func<bool>?> ForegroundRead = new();
+
+    internal static async Task<T> ReadForForegroundAsync<T>(Func<bool> isCurrent, Func<Task<T>> read)
+    {
+        var previous = ForegroundRead.Value;
+        ForegroundRead.Value = isCurrent;
+        try { return await read().ConfigureAwait(false); }
+        finally { ForegroundRead.Value = previous; }
+    }
 
     static GitRunner()
     {
@@ -53,10 +63,17 @@ public sealed class GitRunner
         for (int attempt = 1; ; attempt++)
         {
             using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime);
-            await Slots.WaitAsync(waiting.Token).ConfigureAwait(false);
             GitResult result;
-            try { result = await RunOnceAsync(git, directory, args, cancellationToken, strictUtf8, standardInput, binaryOutput).ConfigureAwait(false); }
-            finally { Slots.Release(); }
+            // 为用户刚选中的仓库保留名额，预读和扫描可以同时继续。
+            bool regular = ForegroundRead.Value?.Invoke() != true;
+            if (regular) await RegularSlots.WaitAsync(waiting.Token).ConfigureAwait(false);
+            try
+            {
+                await Slots.WaitAsync(waiting.Token).ConfigureAwait(false);
+                try { result = await RunOnceAsync(git, directory, args, cancellationToken, strictUtf8, standardInput, binaryOutput).ConfigureAwait(false); }
+                finally { Slots.Release(); }
+            }
+            finally { if (regular) RegularSlots.Release(); }
             if (result.ExitCode == DllInitFailed && attempt < 3)
             {
                 AppLog.Write($"Git 进程启动失败（0xC0000142），第 {attempt} 次重试");

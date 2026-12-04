@@ -18,6 +18,8 @@ public sealed partial class MainViewModel
 
     private sealed record WorkspaceView(WorkspaceContent Content, string Message, HashSet<string> UncheckedPaths);
 
+    private sealed record WorkspaceRead(WorkspaceSelection Selection, Task<RepositorySnapshot> Snapshot, Task<WorkspaceContent> Content);
+
     private WorkspaceSelection CaptureWorkspaceSelection() => new(
         ActiveTab, SelectedChange?.Path, SelectedCommit?.Hash, SelectedHistoryFile?.Path,
         SelectedRemoteBranch, SelectedRemoteCommit?.Hash, SelectedRemoteFile?.Path,

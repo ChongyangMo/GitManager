@@ -6,13 +6,14 @@ namespace GitManager.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private readonly Dictionary<string, (WorkspaceSelection Selection, Task<WorkspaceContent> Task)> _workspaceReads = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, WorkspaceRead> _workspaceReads = new(StringComparer.OrdinalIgnoreCase);
     private Task? _workspaceRefreshTask;
     private Task? _workspaceWarmupTask;
     private long _workspaceGeneration;
     private bool _workspaceLoading, _workspaceRefreshing, _refreshAfterOperation, _warmingWorkspaces;
     private string _workspaceLoadError = "";
     public bool IsWorkspaceLoading => _workspaceLoading;
+    public bool IsWorkspaceOverlayVisible => _workspaceLoading && !_hasLocalWorkspacePreview;
     public bool IsWorkspaceRefreshing => _workspaceRefreshing;
     public string WorkspaceLoadError => _workspaceLoadError;
     public bool HasWorkspaceLoadError => _workspaceLoadError.Length > 0;
@@ -20,7 +21,9 @@ public sealed partial class MainViewModel
     private void SetWorkspaceLoading(bool value)
     {
         _workspaceLoading = value;
+        if (!value) _hasLocalWorkspacePreview = false;
         Notify(nameof(IsWorkspaceLoading)); Notify(nameof(CanOperate)); Notify(nameof(CanWriteRepository)); UpdateBusyFeedback();
+        Notify(nameof(IsWorkspaceOverlayVisible));
     }
 
     private void SetWorkspaceLoadError(string message)
@@ -83,26 +86,28 @@ public sealed partial class MainViewModel
         return Task.CompletedTask;
     }
 
-    private Task<WorkspaceContent> GetWorkspaceRead(string root, WorkspaceSelection selection)
+    private WorkspaceRead GetWorkspaceRead(string root, WorkspaceSelection selection, Func<bool>? isForeground = null)
     {
         _workspaceReads.TryGetValue(root, out var previous);
-        if (previous.Task is { IsCompleted: false } && previous.Selection == selection) return previous.Task;
-        var task = Task.Run(async () =>
+        if (previous is { Content.IsCompleted: false } && previous.Selection == selection) return previous;
+        var snapshot = Task.Run(async () =>
         {
             // 同一仓库的状态读取顺序执行，避免 Git 更新索引时争用锁。
-            if (previous.Task is { IsCompleted: false }) { try { await previous.Task; } catch { } }
-            return await ReadWorkspaceAsync(root, selection);
+            if (previous is { Content.IsCompleted: false }) { try { await previous.Content; } catch { } }
+            return isForeground is null ? await Git.ReadAsync(root)
+                : await GitRunner.ReadForForegroundAsync(isForeground, () => Git.ReadAsync(root));
         });
-        _workspaceReads[root] = (selection, task);
-        _ = ReleaseWorkspaceReadAsync(root, task);
-        return task;
+        var read = new WorkspaceRead(selection, snapshot, Task.Run(() => ReadWorkspaceAsync(root, selection, snapshot)));
+        _workspaceReads[root] = read;
+        _ = ReleaseWorkspaceReadAsync(root, read);
+        return read;
     }
 
-    private async Task ReleaseWorkspaceReadAsync(string root, Task<WorkspaceContent> task)
+    private async Task ReleaseWorkspaceReadAsync(string root, WorkspaceRead read)
     {
         try
         {
-            var content = await task;
+            var content = await read.Content;
             // 用户已切走的读取仍可用于下次打开，但不能覆盖已有草稿或当前页面。
             if (!_disposed && Repository?.Path != root && !_workspaceCache.ContainsKey(root))
                 StoreWorkspace(root, new(content, "", []));
@@ -110,7 +115,7 @@ public sealed partial class MainViewModel
         catch { /* 读取错误由当前页面或预读流程处理。 */ }
         finally
         {
-            if (_workspaceReads.TryGetValue(root, out var current) && ReferenceEquals(current.Task, task))
+            if (_workspaceReads.TryGetValue(root, out var current) && ReferenceEquals(current, read))
                 _workspaceReads.Remove(root);
         }
     }
@@ -141,30 +146,40 @@ public sealed partial class MainViewModel
         }
         var selection = hasLoadedSnapshot ? CaptureWorkspaceSelection() : new WorkspaceSelection();
         _workspaceRefreshing = true;
-        _workspaceRefreshTask = RefreshWorkspaceInBackgroundAsync(root, generation, GetWorkspaceRead(root, selection), fetchAfter);
+        bool localPreview = !hasLoadedSnapshot && Repository is { IsRemote: false };
+        var read = GetWorkspaceRead(root, selection, localPreview ? () => Volatile.Read(ref _workspaceGeneration) == generation : null);
+        _workspaceRefreshTask = RefreshWorkspaceInBackgroundAsync(root, generation, read, localPreview, fetchAfter);
         if (_workspaceLoading) _ = LoadWorkspacePreviewAsync(root, generation);
     }
 
-    private async Task RefreshWorkspaceInBackgroundAsync(string root, long generation, Task<WorkspaceContent> read, bool fetchAfter)
+    private async Task RefreshWorkspaceInBackgroundAsync(string root, long generation, WorkspaceRead read, bool localPreview, bool fetchAfter)
     {
         try
         {
-            var content = await read;
-            if (_disposed || generation != _workspaceGeneration || Repository?.Path != root || IsBusy) return;
-            int requestedTab = ActiveTab;
-            bool loadRequestedTab = _workspaceLoading && requestedTab != content.Selection.Tab && !content.Selection.AutoSelectTab;
-            if (loadRequestedTab) content = content with { Selection = content.Selection with { Tab = requestedTab } };
+            if (localPreview)
+            {
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                var snapshot = await read.Snapshot;
+                if (IsCurrentWorkspaceRead(root, generation) && !read.Content.IsCompleted)
+                {
+                    ApplyLocalWorkspacePreview(snapshot);
+                    AppLog.Write($"仓库本地列表已显示：{Repository?.Name}，耗时 {timer.ElapsedMilliseconds} 毫秒");
+                }
+            }
+            var content = await read.Content;
+            if (!IsCurrentWorkspaceRead(root, generation)) return;
+            var selectedContent = KeepWorkspacePreviewSelection(content);
             IsBusy = true;
             try
             {
-                ApplyWorkspace(new(content, CommitMessage, UncheckedChangePaths()));
+                ApplyWorkspace(new(selectedContent, CommitMessage, UncheckedChangePaths()));
                 SetWorkspaceLoadError("");
                 SetWorkspaceLoading(false);
                 CacheCurrentWorkspace();
                 Status = "就绪";
             }
             finally { IsBusy = false; }
-            if (loadRequestedTab || (ActiveTab != content.Selection.Tab && !IsShowingReadme)) _ = ShowActiveTabAsync();
+            if (!IsShowingReadme && (selectedContent != content || ActiveTab != content.Selection.Tab)) _ = ShowActiveTabAsync();
             if (fetchAfter) StartBackgroundFetch();
         }
         catch (Exception ex)
@@ -189,6 +204,9 @@ public sealed partial class MainViewModel
             }
         }
     }
+
+    private bool IsCurrentWorkspaceRead(string root, long generation)
+        => !_disposed && generation == _workspaceGeneration && Repository?.Path == root && !IsBusy;
 
     private async Task PauseWorkspaceRefreshAsync()
     {
@@ -220,7 +238,7 @@ public sealed partial class MainViewModel
                 if (Services.Repositories.RepositoryPaths.IsMissingLocalDirectory(bookmark.Path)) continue;
                 try
                 {
-                    var content = await GetWorkspaceRead(bookmark.Path, new());
+                    var content = await GetWorkspaceRead(bookmark.Path, new()).Content;
                     if (!_disposed && Repository?.Path != bookmark.Path && !_workspaceCache.ContainsKey(bookmark.Path))
                         StoreWorkspace(bookmark.Path, new(content, "", []));
                 }

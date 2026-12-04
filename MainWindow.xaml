@@ -408,7 +408,7 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <Border Grid.Row="1" Background="{DynamicResource PageBrush}" Visibility="{Binding IsWorkspaceLoading, Converter={StaticResource BoolVisibility}}" IsHitTestVisible="False">
+                <Border Grid.Row="1" Background="{DynamicResource PageBrush}" Visibility="{Binding IsWorkspaceOverlayVisible, Converter={StaticResource BoolVisibility}}" IsHitTestVisible="False">
                     <TextBlock Text="正在读取仓库" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <Border x:Name="WorkspaceLoadErrorOverlay" Grid.Row="1" Background="{DynamicResource PageBrush}" Visibility="{Binding HasWorkspaceLoadError, Converter={StaticResource BoolVisibility}}">
