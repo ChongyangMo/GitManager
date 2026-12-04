@@ -24,6 +24,12 @@
     <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#F7F9FC" />
     <SolidColorBrush x:Key="BadgeBgBrush" Color="#EEF2FF" />
     <SolidColorBrush x:Key="BadgeTextBrush" Color="#3730A3" />
+    <SolidColorBrush x:Key="FolderIconBrush" Color="#64748B" />
+    <SolidColorBrush x:Key="FolderIconOpenBrush" Color="#2563EB" />
+    <SolidColorBrush x:Key="FolderIconOpenFillBrush" Color="#1A2563EB" />
+    <SolidColorBrush x:Key="TriPlatformBgBrush" Color="#ECFEFF" />
+    <SolidColorBrush x:Key="TriPlatformBorderBrush" Color="#A5F3FC" />
+    <SolidColorBrush x:Key="TriPlatformTextBrush" Color="#0E7490" />
     <SolidColorBrush x:Key="DiffAddBrush" Color="#ECFDF3" />
     <SolidColorBrush x:Key="DiffAddHighlightBrush" Color="#BBF7D0" />
     <SolidColorBrush x:Key="DiffDelBrush" Color="#FEF2F2" />

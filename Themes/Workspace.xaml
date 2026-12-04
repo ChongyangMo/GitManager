@@ -33,6 +33,44 @@
     <Style x:Key="CompactPrimaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
         <Setter Property="MinHeight" Value="30" /><Setter Property="MinWidth" Value="64" /><Setter Property="Padding" Value="12,0" /><Setter Property="FontSize" Value="12.5" />
     </Style>
+    <Style x:Key="SidebarFolderButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="6,6,8,6" />
+        <Setter Property="Margin" Value="4,1" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid Background="Transparent">
+                        <Border Background="{DynamicResource RowHoverBrush}" CornerRadius="6" IsHitTestVisible="False"
+                                motion:InteractionMotion.IsActive="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <Border x:Name="PressedBg" Background="{DynamicResource ButtonPressedBrush}" CornerRadius="6" Visibility="Collapsed" IsHitTestVisible="False" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="False" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="PressedBg" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="TriPlatformBadge" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource TriPlatformBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TriPlatformBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="5,1" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
     <Style x:Key="TogglePillButton" TargetType="ToggleButton">
         <Setter Property="MinHeight" Value="26" />
         <Setter Property="Padding" Value="8,0" />

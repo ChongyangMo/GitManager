@@ -129,6 +129,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 bookmark.UpdateDisplayName(metadata.DisplayName);
                 bookmark.UpdateRemoteGroup(metadata.RemoteGroup);
+                bookmark.UpdateDetectedThreeInOne(metadata.IsThreeInOne);
             }
             ApplyRemoteHostLabel(bookmark);
             Repositories.Add(bookmark);

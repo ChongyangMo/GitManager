@@ -9,6 +9,8 @@ public sealed class RepositoryBookmark(string path) : ObservableObject
     private string? _displayName;
     private RepositorySidebarFolder? _sidebarFolder;
     private bool _usesDirectoryName;
+    private bool _detectedThreeInOne;
+    private bool? _threeInOneOverride;
     private string _hostLabel = "";
     private bool _hasNameConflict;
     private string _conflictHint = "";
@@ -63,11 +65,32 @@ public sealed class RepositoryBookmark(string path) : ObservableObject
     public bool UsesDirectoryName => _usesDirectoryName;
     public RepositorySidebarFolder? SidebarFolder => _sidebarFolder;
     public object SidebarGroup => (object?)SidebarFolder ?? RemoteGroup;
+    public bool DetectedThreeInOne => _detectedThreeInOne;
+    public bool IsThreeInOne => _threeInOneOverride ?? _detectedThreeInOne;
+    public string ThreeInOneLabel => IsThreeInOne ? RepositoryMultiPlatform.ThreeInOneLabel : "";
+    public string ThreeInOneHint => IsThreeInOne ? RepositoryMultiPlatform.ThreeInOneHint : "";
 
-    internal void UpdateSidebarPreferences(RepositorySidebarFolder? folder, bool usesDirectoryName)
+    internal void UpdateDetectedThreeInOne(bool detected)
+    {
+        bool previous = IsThreeInOne;
+        if (!Set(ref _detectedThreeInOne, detected, nameof(DetectedThreeInOne))) return;
+        if (previous != IsThreeInOne) NotifyThreeInOne();
+    }
+
+    internal void UpdateSidebarPreferences(RepositorySidebarFolder? folder, bool usesDirectoryName, bool? threeInOneOverride = null)
     {
         if (Set(ref _sidebarFolder, folder, nameof(SidebarFolder))) Notify(nameof(SidebarGroup));
         if (Set(ref _usesDirectoryName, usesDirectoryName, nameof(UsesDirectoryName))) Notify(nameof(Name));
+        bool previous = IsThreeInOne;
+        _threeInOneOverride = threeInOneOverride;
+        if (previous != IsThreeInOne) NotifyThreeInOne();
+    }
+
+    private void NotifyThreeInOne()
+    {
+        Notify(nameof(IsThreeInOne));
+        Notify(nameof(ThreeInOneLabel));
+        Notify(nameof(ThreeInOneHint));
     }
     public string? RepositoryTarget => _repositoryTarget;
     internal int SidebarRefreshVersion { get; set; }

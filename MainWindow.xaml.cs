@@ -104,6 +104,7 @@ public partial class MainWindow : Window
         if (item is not RepositoryBookmark repo) return true;
         return repo.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
             || repo.RemoteGroup.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || repo.ThreeInOneLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
             || repo.SidebarFolder?.Name.Contains(query, StringComparison.OrdinalIgnoreCase) == true
             || repo.DisplayPath.Contains(query, StringComparison.OrdinalIgnoreCase);
     }

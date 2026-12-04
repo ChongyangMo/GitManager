@@ -60,6 +60,19 @@ internal static partial class Program
         string upstream = Repo("upstream-f", ["remote", "add", "upstream", "https://github.com/example/upstream-f.git"]);
         string nas = Repo("yc-nas", ["remote", "add", "origin", "https://github.com/example/YingChuiNAS.git"]);
         string ios = Repo("yc-ios", ["remote", "add", "origin", "https://github.com/example/yingchui-ios.git"]);
+        string quickTransfer = Repo("QuickTransfer", ["remote", "add", "origin", "https://github.com/example/QuickTransfer.git"]);
+        Directory.CreateDirectory(Path.Combine(quickTransfer, "windows"));
+        Directory.CreateDirectory(Path.Combine(quickTransfer, "apple", "Mac"));
+        Directory.CreateDirectory(Path.Combine(quickTransfer, "apple", "iOS"));
+        string interconnect = Repo("YingChuiInterconnect", ["remote", "add", "origin", "https://github.com/example/YingChuiInterconnect.git"]);
+        Directory.CreateDirectory(Path.Combine(interconnect, "Windows"));
+        Directory.CreateDirectory(Path.Combine(interconnect, "Mac"));
+        Directory.CreateDirectory(Path.Combine(interconnect, "iPad"));
+        Directory.CreateDirectory(Path.Combine(githubB, "windows"));
+        Directory.CreateDirectory(Path.Combine(githubB, "mac"));
+        Check(RepositoryMultiPlatform.DetectThreeInOne(quickTransfer) && RepositoryMultiPlatform.DetectThreeInOne(interconnect)
+            && !RepositoryMultiPlatform.DetectThreeInOne(githubB) && !RepositoryMultiPlatform.DetectThreeInOne(local),
+            "三合一检测准确识别 Windows+Mac+iOS/iPad 仓库且不误判双端仓库");
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         foreach (string theme in new[] { "Light", "Controls", "Workspace", "VersionTemplates" })
@@ -102,7 +115,7 @@ internal static partial class Program
                 await CheckCachedSidebarAsync(settings.FilePath, githubB, cloud, gitlab);
                 await CheckRepositoryDeletionChoiceAsync(window, githubB, local, gitlab);
                 await CheckRemoteAddressRemovalAsync();
-                await CheckRepositoryFoldersAsync(window, viewModel, view, ios, nas);
+                await CheckRepositoryFoldersAsync(window, viewModel, view, ios, nas, quickTransfer, interconnect, local);
                 SaveScreenshot(window, Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "sidebar-remote-groups.png"));
                 await viewModel.SetThemeAsync("Dark");
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
@@ -122,7 +135,7 @@ internal static partial class Program
         if (failure is not null) throw new InvalidOperationException("导航栏分组检查失败。", failure);
     }
 
-    private static async Task CheckRepositoryFoldersAsync(MainWindow window, MainViewModel model, ListCollectionView view, string ios, string nas)
+    private static async Task CheckRepositoryFoldersAsync(MainWindow window, MainViewModel model, ListCollectionView view, string ios, string nas, string quickTransfer, string interconnect, string restoreRepository)
     {
         var folder = model.CreateRepositoryFolder("YingChui");
         CollectionViewGroup FolderGroup() => view.Groups.Cast<CollectionViewGroup>().Single(group => group.Name == folder);
@@ -140,26 +153,50 @@ internal static partial class Program
             return item is null ? null : (item.Template.FindName("FolderContents", item) as ItemsPresenter)?.Visibility;
         }
         Check(FolderGroup().ItemCount == 0 && model.ValidateRepositoryFolderName("yingchui") is not null, "空文件夹可见，避免建立同名文件夹");
+        await model.OpenRepositoryAsync(quickTransfer);
+        await model.OpenRepositoryAsync(interconnect);
+        await model.DiscoverRepositoriesAsync(showStatus: false);
+        var quickBookmark = model.Repositories.Single(item => item.Path == quickTransfer);
+        var interconnectBookmark = model.Repositories.Single(item => item.Path == interconnect);
         var iosBookmark = model.Repositories.Single(item => item.Path == ios);
         var nasBookmark = model.Repositories.Single(item => item.Path == nas);
+        Check(quickBookmark.IsThreeInOne && interconnectBookmark.IsThreeInOne && !iosBookmark.IsThreeInOne, "三合一仓库在侧栏自动带三合一标记");
         model.MoveRepositoryToFolder(iosBookmark, folder);
         model.MoveRepositoryToFolder(nasBookmark, folder);
+        model.MoveRepositoryToFolder(interconnectBookmark, folder);
         model.SetRepositoryDirectoryName(iosBookmark, true);
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        SaveScreenshot(window, Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "sidebar-folders-triplatform.png"));
+        await model.SetThemeAsync("Dark");
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        SaveScreenshot(window, Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "sidebar-folders-triplatform.dark.png"));
+        await model.SetThemeAsync("Light");
+
         model.SetRepositoryFolderExpanded(folder, false);
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-        Check(FolderGroup().Items.Cast<RepositoryBookmark>().ToHashSet().SetEquals([iosBookmark, nasBookmark]), "移动仓库后分别归入同一个文件夹");
+        Check(FolderGroup().Items.Cast<RepositoryBookmark>().ToHashSet().SetEquals([iosBookmark, nasBookmark, interconnectBookmark]), "移动仓库后分别归入同一个文件夹");
         Check(FolderContents() == Visibility.Collapsed, "折叠时侧栏隐藏文件夹中的仓库条目");
         Check(iosBookmark.Name == Path.GetFileName(ios), "显示名采用本地目录");
+        model.SetRepositoryThreeInOne(iosBookmark, true);
+        Check(iosBookmark.IsThreeInOne, "支持手动标记三合一仓库");
+        model.SetRepositoryThreeInOne(iosBookmark, false);
+        Check(!iosBookmark.IsThreeInOne, "支持取消手动标记并还原自动状态");
         var reopened = new SettingsStore(model.Settings.FilePath).Value;
-        Check(reopened.RepositoryFolders.Single() is { IsExpanded: false } saved && saved.Repositories.ToHashSet().SetEquals([ios, nas])
-            && reopened.RepositoryDirectoryNames.Contains(ios), "文件夹成员、展开状态和目录名选项保存到配置");
+        Check(reopened.RepositoryFolders.Single() is { IsExpanded: false } saved && saved.Repositories.ToHashSet().SetEquals([ios, nas, interconnect])
+            && reopened.RepositoryDirectoryNames.Contains(ios) && reopened.RepositorySidebarCache[quickTransfer].IsThreeInOne, "文件夹成员、展开状态、目录名选项和三合一缓存保存到配置");
 
+        model.RepositorySearchText = "三合一";
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Check(view.Cast<RepositoryBookmark>().ToHashSet().SetEquals([quickBookmark, interconnectBookmark]) && FolderContents() == Visibility.Visible, "搜索三合一可匹配文件夹内外的三合一仓库");
         model.RepositorySearchText = folder.Name;
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-        Check(FolderGroup().ItemCount == 2 && view.Count == 2 && FolderContents() == Visibility.Visible, "搜索时显示折叠文件夹中的匹配仓库");
+        Check(FolderGroup().ItemCount == 3 && view.Count == 3 && FolderContents() == Visibility.Visible, "搜索时显示折叠文件夹中的匹配仓库");
         model.RepositorySearchText = "";
         model.RenameRepositoryFolder(folder, "鹰锤");
         model.RemoveRepositoryFolder(folder);
+        await model.RemoveRepositoryCopyAsync(quickBookmark, false);
+        await model.RemoveRepositoryCopyAsync(interconnectBookmark, false);
+        await model.OpenRepositoryAsync(restoreRepository);
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         Check(iosBookmark.SidebarFolder is null && nasBookmark.SidebarFolder is null
             && Directory.Exists(ios) && Directory.Exists(nas), "移除侧栏文件夹保留仓库并返回原分组");

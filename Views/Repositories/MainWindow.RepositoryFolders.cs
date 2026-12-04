@@ -83,6 +83,9 @@ public partial class MainWindow
             directoryName.Click += (_, _) => SaveRepositoryOrganization(() => ViewModel.SetRepositoryDirectoryName(bookmark, directoryName.IsChecked));
             menu.Items.Add(directoryName);
         }
+        var threeInOne = new MenuItem { Header = "标记为三合一仓库", IsCheckable = true, IsChecked = bookmark.IsThreeInOne };
+        threeInOne.Click += (_, _) => SaveRepositoryOrganization(() => ViewModel.SetRepositoryThreeInOne(bookmark, threeInOne.IsChecked));
+        menu.Items.Add(threeInOne);
         if (menu.Items.Count > 0) menu.Items.Add(new Separator());
     }
 

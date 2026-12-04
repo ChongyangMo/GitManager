@@ -24,11 +24,13 @@ public sealed partial class MainViewModel
         {
             var cloud = Settings.Value.ServiceCloud;
             var (address, group) = await RepositoryRemoteGroup.ReadAsync(Git, path, cloud.BaseUrl, cloud.GitBaseUrl);
+            bool isThreeInOne = await Task.Run(() => RepositoryMultiPlatform.DetectThreeInOne(path));
             if (_disposed || version != bookmark.SidebarRefreshVersion || path != bookmark.Path || !Repositories.Contains(bookmark)) return;
 
-            var metadata = new RepositorySidebarMetadata(RepositoryDisplayName.FromRemote(address), group);
+            var metadata = new RepositorySidebarMetadata(RepositoryDisplayName.FromRemote(address), group, isThreeInOne);
             bookmark.UpdateRepositoryIdentity(address, metadata.DisplayName);
             bookmark.UpdateRemoteGroup(group);
+            bookmark.UpdateDetectedThreeInOne(isThreeInOne);
             var cache = Settings.Value.RepositorySidebarCache;
             if (cache.TryGetValue(path, out var cached) && cached == metadata) return;
             cache[path] = metadata;

@@ -10,7 +10,8 @@ public sealed partial class MainViewModel
     {
         var folder = RepositoryFolders.FirstOrDefault(item => item.Repositories.Contains(bookmark.Path, StringComparer.OrdinalIgnoreCase));
         bool useDirectoryName = Settings.Value.RepositoryDirectoryNames.Contains(bookmark.Path, StringComparer.OrdinalIgnoreCase);
-        bookmark.UpdateSidebarPreferences(folder, useDirectoryName);
+        bool? threeInOneOverride = Settings.Value.RepositoryThreeInOneOverrides.TryGetValue(bookmark.Path, out bool enabled) ? enabled : null;
+        bookmark.UpdateSidebarPreferences(folder, useDirectoryName, threeInOneOverride);
     }
 
     public string? ValidateRepositoryFolderName(string name, RepositorySidebarFolder? current = null)
@@ -80,6 +81,17 @@ public sealed partial class MainViewModel
         if (enabled) names.Add(bookmark.Path);
         Settings.Value.RepositoryDirectoryNames = names;
         SaveRepositoryOrganization(() => Settings.Value.RepositoryDirectoryNames = previous);
+        ApplyRepositorySidebarPreferences(bookmark);
+    }
+
+    public void SetRepositoryThreeInOne(RepositoryBookmark bookmark, bool enabled)
+    {
+        var previous = new Dictionary<string, bool>(Settings.Value.RepositoryThreeInOneOverrides, StringComparer.OrdinalIgnoreCase);
+        var updated = new Dictionary<string, bool>(previous, StringComparer.OrdinalIgnoreCase);
+        if (enabled == bookmark.DetectedThreeInOne) updated.Remove(bookmark.Path);
+        else updated[bookmark.Path] = enabled;
+        Settings.Value.RepositoryThreeInOneOverrides = updated;
+        SaveRepositoryOrganization(() => Settings.Value.RepositoryThreeInOneOverrides = previous);
         ApplyRepositorySidebarPreferences(bookmark);
     }
 
