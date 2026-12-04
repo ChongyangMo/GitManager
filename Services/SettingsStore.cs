@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using GitManager.Models;
 
 namespace GitManager.Services;
 
@@ -8,6 +9,7 @@ public sealed class AppSettings
     public string GitExecutablePath { get; set; } = @"C:\Program Files\Git\cmd\git.exe";
     public GitExecutionOptions GitExecution { get; set; } = new();
     public List<string> Repositories { get; set; } = [];
+    public Dictionary<string, RepositorySidebarMetadata> RepositorySidebarCache { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> ManuallyAddedDependencyRepositories { get; set; } = [];
     public string? LastRepository { get; set; }
     public string Theme { get; set; } = "System";
@@ -106,6 +108,11 @@ public sealed class SettingsStore
         }
         bool pathsChanged = Repositories.RepositoryPaths.Refresh(Value);
         bool dependenciesRemoved = Repositories.DependencyRepositoryPolicy.RemoveAutomaticBookmarks(Value);
+        var knownPaths = Value.Repositories.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var sidebarCache = new Dictionary<string, RepositorySidebarMetadata>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (path, metadata) in Value.RepositorySidebarCache ?? [])
+            if (knownPaths.Contains(path) && !string.IsNullOrWhiteSpace(metadata?.RemoteGroup)) sidebarCache[path] = metadata;
+        Value.RepositorySidebarCache = sidebarCache;
         if ((pathsChanged || dependenciesRemoved) && File.Exists(FilePath))
         {
             Save();

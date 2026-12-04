@@ -57,6 +57,7 @@ public sealed class RepositoryBookmark(string path) : ObservableObject
     }
     public string Name => _displayName ?? RemoteRepositoryPath.FileName(Path);
     public string? RepositoryTarget => _repositoryTarget;
+    internal int SidebarRefreshVersion { get; set; }
     public bool HasNameConflict { get => _hasNameConflict; private set => Set(ref _hasNameConflict, value); }
     public string ConflictHint { get => _conflictHint; private set => Set(ref _conflictHint, value); }
     public void UpdateNameConflict(IReadOnlyList<RepositoryBookmark> copies)
@@ -69,8 +70,10 @@ public sealed class RepositoryBookmark(string path) : ObservableObject
         if (Set(ref _displayName, string.IsNullOrWhiteSpace(name) ? null : name)) Notify(nameof(Name));
     }
     public void UpdateRepositoryIdentity(string remote)
+        => UpdateRepositoryIdentity(remote, RepositoryDisplayName.FromRemote(remote));
+
+    internal void UpdateRepositoryIdentity(string remote, string? name)
     {
-        string? name = RepositoryDisplayName.FromRemote(remote);
         string target = RepositoryTargetIdentity.FromRemote(remote);
         bool nameChanged = _displayName != name;
         bool targetChanged = _repositoryTarget != target;

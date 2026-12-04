@@ -146,9 +146,10 @@ public sealed partial class MainViewModel
         if (showStatus && !IsBusy) Status = message;
         try
         {
-            await DiscoverRepositoriesCoreAsync();
+            var known = Repositories.ToHashSet();
+            await Task.WhenAll(DiscoverRepositoriesCoreAsync(), RefreshRepositoryNamesAsync(known));
             if (_disposed) return;
-            await RefreshRepositoryNamesAsync();
+            await RefreshRepositoryNamesAsync(Repositories.Where(bookmark => !known.Contains(bookmark)).ToArray());
             if (_disposed) return;
             _ = RefreshRepositoryPushIndicatorsAsync();
             _ = PreloadRepositoriesAsync();

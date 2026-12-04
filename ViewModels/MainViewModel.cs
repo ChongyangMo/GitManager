@@ -116,6 +116,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         foreach (string path in settings.Value.Repositories.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var bookmark = new RepositoryBookmark(path);
+            if (settings.Value.RepositorySidebarCache.TryGetValue(bookmark.Path, out var metadata))
+            {
+                bookmark.UpdateDisplayName(metadata.DisplayName);
+                bookmark.UpdateRemoteGroup(metadata.RemoteGroup);
+            }
             ApplyRemoteHostLabel(bookmark);
             Repositories.Add(bookmark);
         }

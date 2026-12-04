@@ -78,8 +78,7 @@ internal static partial class Program
                     Repo(Path.Combine("2835", ".sdk"), ["remote", "add", "origin", "https://github.com/openwch/ch570.git"]),
                     Repo(Path.Combine("A1", "本地仓库")), Repo(Path.Combine("2835", "本地仓库")));
                 await viewModel.InitializeAsync(local);
-                var deadline = DateTimeOffset.UtcNow.AddSeconds(15);
-                while (viewModel.Repositories.Any(item => item.RemoteGroup.Length == 0) && DateTimeOffset.UtcNow < deadline) await Task.Delay(20);
+                await viewModel.DiscoverRepositoriesAsync(showStatus: false);
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 var view = (ListCollectionView)CollectionViewSource.GetDefaultView(viewModel.Repositories);
                 string actual = string.Join(" | ", view.Groups.Cast<CollectionViewGroup>().Select(group =>
@@ -98,6 +97,7 @@ internal static partial class Program
                 var list = (ListBox)window.FindName("RepositoryList");
                 Check(list.SelectedItem is RepositoryBookmark selected && selected.Path == viewModel.Repository?.Path && viewModel.Repository?.Path == local,
                     "移入分组后仍选中当前仓库");
+                await CheckCachedSidebarAsync(settings.FilePath, githubB, cloud, gitlab);
                 SaveScreenshot(window, Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "sidebar-remote-groups.png"));
                 await viewModel.SetThemeAsync("Dark");
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
@@ -115,6 +115,27 @@ internal static partial class Program
         };
         app.Run();
         if (failure is not null) throw new InvalidOperationException("导航栏分组检查失败。", failure);
+    }
+
+    private static async Task CheckCachedSidebarAsync(string settingsPath, string githubPath, string cloudPath, string gitlabPath)
+    {
+        string githubUrl = await Git.ReadConfigAsync(githubPath, "remote.origin.url");
+        string gitlabUrl = await Git.ReadConfigAsync(gitlabPath, "remote.origin.url");
+        await Runner.RunAsync(githubPath, ["remote", "set-url", "origin", gitlabUrl]);
+        try
+        {
+            using var reloaded = new MainViewModel(new SettingsStore(settingsPath));
+            var github = reloaded.Repositories.Single(item => item.Path == githubPath);
+            var cloud = reloaded.Repositories.Single(item => item.Path == cloudPath);
+            Check(github.RemoteGroup == RepositoryRemoteGroup.GitHub && github.Name == "github-b"
+                && cloud.RemoteGroup == RepositoryRemoteGroup.ServiceCloud && cloud.Name == "cloud-c"
+                && github.RepositoryTarget is null, "启动首屏直接读取缓存的名称和分组，未校验时暂不提示同名");
+            await reloaded.DiscoverRepositoriesAsync(showStatus: false);
+            Check(github.RemoteGroup == "gitlab.example.com" && github.Name == "gitlab-d"
+                && new SettingsStore(settingsPath).Value.RepositorySidebarCache[githubPath].RemoteGroup == "gitlab.example.com",
+                "后台校验发现远程地址变化后更新侧栏和磁盘缓存");
+        }
+        finally { await Runner.RunAsync(githubPath, ["remote", "set-url", "origin", githubUrl]); }
     }
 
     private static async Task CheckStartupRepositoryNamesAsync(string sdkA, string sdkB, string localA, string localB)
