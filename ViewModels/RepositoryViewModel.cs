@@ -93,12 +93,17 @@ public sealed partial class MainViewModel
         }
     });
 
-    public Task SaveCurrentRepositoryIdentityAsync(string name, string email) => ExecuteAsync("正在更新本仓库提交身份", async () =>
+    internal async Task<bool> SaveCurrentRepositoryIdentityAsync(string root, string? name, string? email, Action<string> reportError)
     {
-        if (!HasRepository) return;
-        UserName = name;
-        UserEmail = email;
-        await Git.SaveIdentityAsync(Root, name, email);
-        await RefreshCoreAsync();
-    });
+        bool saved = false;
+        await ExecuteAsync("正在更新本仓库提交身份", async () =>
+        {
+            if (!IsCurrentRepository(root))
+                throw new InvalidOperationException("当前仓库已切换，请重新打开设置修改提交身份。");
+            await Git.UpdateLocalCommitIdentityAsync(root, name, email);
+            await RefreshCoreAsync();
+            saved = true;
+        }, reportError);
+        return saved;
+    }
 }

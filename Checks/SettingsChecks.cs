@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using GitManager.Services;
 using GitManager.ViewModels;
+using GitManager.ViewModels.Settings;
 using GitManager.Views.Settings;
 
 namespace GitManager.Checks;
@@ -20,6 +21,7 @@ internal static partial class Program
         {
             try
             {
+                await CheckSettingsCommitEmailAsync();
                 await RunAutoSyncSplitChecksAsync();
                 await RenderSettingsPreviewAsync();
             }
@@ -28,6 +30,35 @@ internal static partial class Program
         };
         app.Run();
         if (failure is not null) throw new InvalidOperationException("设置与自动同步拆分检查失败。", failure);
+    }
+
+    private static async Task CheckSettingsCommitEmailAsync()
+    {
+        string directory = CheckDirectories.Create("SettingsIdentity");
+        string root = Path.Combine(directory, "仓库");
+        Directory.CreateDirectory(root);
+        await Git.InitializeAsync(root);
+        await Git.SaveIdentityAsync(root, "设置检查", ChecksCommitEmail);
+        var settings = new SettingsStore(Path.Combine(directory, "settings.json"));
+        settings.Value.Repositories = [root];
+        settings.Value.RepositoryDiscovery.Enabled = false;
+        using var model = new MainViewModel(settings);
+        await model.OpenRepositoryAsync(root);
+        var early = new SettingsViewModel(model, "Services") { GitHubPrivate = !settings.Value.GitHub.Private };
+        Check(early.RepoUserEmail.Length == 0 && await early.SaveAsync("")
+            && new SettingsStore(settings.FilePath).Value.GitHub.Private == early.GitHubPrivate,
+            "提交邮箱尚未读取时仍可保存 GitHub 设置");
+        await WaitWorkspaceReadsAsync(model);
+        string savedEmail = (await Runner.RunAsync(root, ["config", "--local", "--get", "user.email"])).Output.Trim();
+        Check(savedEmail == ChecksCommitEmail, "保存无关设置时保留当前仓库的本地邮箱");
+
+        var identity = new SettingsViewModel(model, "General") { RepoUserEmail = "邮箱格式检查" };
+        Check(!await identity.SaveAsync("") && identity.ValidationError.Contains("邮箱格式无效"),
+            "实际修改提交邮箱时提示无效格式");
+        identity.RepoUserEmail = "";
+        Check(await identity.SaveAsync("")
+            && (await Runner.RunAsync(root, ["config", "--local", "--get", "user.email"], true)).ExitCode == 1,
+            "清空提交邮箱会移除本地覆盖，使用默认提交身份");
     }
 
     private static async Task RunAutoSyncSplitChecksAsync()

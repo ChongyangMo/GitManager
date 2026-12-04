@@ -55,6 +55,8 @@ public sealed class SettingsViewModel : ObservableObject
 {
     private readonly MainViewModel _main;
     private readonly bool _initialStartupEnabled;
+    private readonly string? _identityRepositoryPath;
+    private readonly string _initialGitHubCommitEmail;
     private readonly string _initialRepoUserName;
     private readonly string _initialRepoUserEmail;
     private string _selectedSectionKey = "General";
@@ -248,6 +250,8 @@ public sealed class SettingsViewModel : ObservableObject
         _gitReadTimeoutSeconds = s.GitExecution.ReadTimeoutSeconds.ToString();
         _gitWriteTimeoutSeconds = s.GitExecution.WriteTimeoutSeconds.ToString();
         _gitHubCommitEmail = s.GitHub.CommitEmail;
+        _initialGitHubCommitEmail = _gitHubCommitEmail.Trim();
+        _identityRepositoryPath = main.Repository?.Path;
         _repoUserName = main.UserName;
         _repoUserEmail = main.HasRepository ? main.UserEmail : s.GitHub.CommitEmail;
         _initialRepoUserName = _repoUserName.Trim();
@@ -456,12 +460,27 @@ public sealed class SettingsViewModel : ObservableObject
             int writeTimeout = ParseRange(GitWriteTimeoutSeconds, 10, 86400, "Git 写与 LFS 超时");
 
             string githubEmail = GitHubCommitEmail.Trim();
-            if (githubEmail.Length > 0 && !IsValidEmail(githubEmail))
+            bool githubEmailChanged = githubEmail != _initialGitHubCommitEmail;
+            if (githubEmailChanged && githubEmail.Length > 0 && !IsValidEmail(githubEmail))
                 throw new InvalidOperationException("GitHub 默认提交邮箱格式无效。");
 
-            string repoEmail = RepoUserEmail.Trim();
-            if (HasCurrentRepository && (!IsValidEmail(repoEmail)))
-                throw new InvalidOperationException("当前仓库的提交邮箱格式无效。");
+            string name = RepoUserName.Trim(), email = RepoUserEmail.Trim();
+            string? repoName = name == _initialRepoUserName ? null : name;
+            string? repoEmail = email == _initialRepoUserEmail ? null : email;
+            bool repoIdentityChanged = _identityRepositoryPath is not null && (repoName is not null || repoEmail is not null);
+            if (repoIdentityChanged)
+            {
+                if (!string.Equals(_identityRepositoryPath, _main.Repository?.Path, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("当前仓库已切换，请重新打开设置修改提交身份。");
+                if (repoName is "")
+                    throw new InvalidOperationException("请填写当前仓库的提交姓名。");
+                if (repoEmail is { Length: > 0 } && !IsValidEmail(repoEmail))
+                    throw new InvalidOperationException("当前仓库的提交邮箱格式无效。");
+                if (repoEmail is { Length: > 0 } && (repoEmail.EndsWith("@users.noreply.github.com", StringComparison.OrdinalIgnoreCase)
+                    || repoEmail.EndsWith("@github.com", StringComparison.OrdinalIgnoreCase))
+                    && !await _main.Git.UsesGitHubCommitIdentityAsync(_identityRepositoryPath!))
+                    throw new InvalidOperationException("当前仓库为非 GitHub 仓库，请填写对应的公司或服务账号邮箱。");
+            }
 
             int quietSeconds = ParseRange(QuietSeconds, 0, 86400, "改动静止等待时长");
             int checkInterval = ParseRange(CheckIntervalSeconds, 5, 3600, "后台扫描间隔");
@@ -557,7 +576,7 @@ public sealed class SettingsViewModel : ObservableObject
             s.GitHub.AutoCreateMissingRepository = GitHubAutoCreate;
             s.GitHub.Private = GitHubPrivate;
             s.GitHub.ProxyUrl = GitHubProxyUrl.Trim();
-            s.GitHub.CommitEmail = githubEmail;
+            if (githubEmailChanged) s.GitHub.CommitEmail = githubEmail;
             s.ServiceCloud.BaseUrl = ServiceCloudBaseUrl.Trim().TrimEnd('/');
             s.ServiceCloud.GitBaseUrl = ServiceCloudGitBaseUrl.Trim().TrimEnd('/');
             s.ServiceCloud.ProxyUrl = ServiceCloudProxyUrl.Trim();
@@ -576,23 +595,15 @@ public sealed class SettingsViewModel : ObservableObject
             s.RemoteHosts.ConnectTimeoutSeconds = remoteTimeout;
             foreach (var host in RemoteHosts) host.Profile.Enabled = host.Enabled;
 
-            // 校验并应用当前仓库提交身份
-            if (HasCurrentRepository)
-            {
-                bool github = await _main.Git.UsesGitHubCommitIdentityAsync(_main.Root);
-                if (!github && (repoEmail.EndsWith("@users.noreply.github.com", StringComparison.OrdinalIgnoreCase)
-                    || repoEmail.EndsWith("@github.com", StringComparison.OrdinalIgnoreCase)))
-                    throw new InvalidOperationException("当前仓库为非 GitHub 仓库，请填写对应的公司或服务账号邮箱。");
-            }
-
             _main.Settings.Save();
             ThemeService.Apply(Theme);
             _main.DiffUnifiedMode = DiffUnifiedMode;
             _main.DiffChangesOnly = DiffChangesOnly;
             _main.RefreshAutoSyncSchedule();
 
-            if (HasCurrentRepository && (RepoUserName.Trim() != _initialRepoUserName || !string.Equals(repoEmail, _initialRepoUserEmail, StringComparison.Ordinal)))
-                await _main.SaveCurrentRepositoryIdentityAsync(RepoUserName.Trim(), repoEmail);
+            if (repoIdentityChanged && !await _main.SaveCurrentRepositoryIdentityAsync(
+                _identityRepositoryPath!, repoName, repoEmail, error => ValidationError = error))
+                return false;
 
             AppLog.Write("已保存应用设置");
             return true;

@@ -107,11 +107,23 @@ public sealed partial class GitRepositoryService
         AppLog.Write("已添加到忽略列表：" + normalized);
     }
 
-    public async Task SaveIdentityAsync(string root, string name, string email)
+    public Task SaveIdentityAsync(string root, string name, string email) => UpdateLocalCommitIdentityAsync(root, name, email);
+
+    internal async Task UpdateLocalCommitIdentityAsync(string root, string? name, string? email)
     {
-        if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("请填写提交姓名。");
-        await Run(root, "config", "--local", "user.name", name.Trim());
-        await Run(root, "config", "--local", "user.email", email.Trim());
+        if (name is not null)
+        {
+            if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("请填写提交姓名。");
+            await Run(root, "config", "--local", "user.name", name.Trim());
+        }
+        if (email is null) return;
+        if (email.Trim() is { Length: > 0 } localEmail)
+        {
+            await Run(root, "config", "--local", "user.email", localEmail);
+            return;
+        }
+        var cleared = await Runner.RunAsync(root, ["config", "--local", "--unset-all", "user.email"], allowFailure: true);
+        if (cleared.ExitCode is not (0 or 5)) throw new InvalidOperationException("清除仓库提交邮箱失败：" + cleared.Error);
     }
 
     public async Task SaveRemoteAsync(string root, string url, string remote = "origin")
