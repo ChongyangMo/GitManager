@@ -89,7 +89,7 @@ public sealed partial class GitHubRepositoryClient : IDisposable
         if (!HasAdminPermission(repo))
             throw new InvalidOperationException("当前 GitHub 账号没有此仓库的管理员权限。");
         if (ReadDeleteScope(current) == false)
-            throw new InvalidOperationException("当前 GitHub 凭据缺少 delete_repo 权限。请在设置的 GitHub 栏保存有删库权限的令牌。");
+            throw new InvalidOperationException("当前仓库使用的 GitHub 凭据缺少 delete_repo 权限。请在设置的 GitHub 栏保存或复用管理令牌。");
 
         reportProgress("正在请求 GitHub 删除仓库");
         using var removed = await SendDeletionRequestAsync(HttpMethod.Delete, address, token);

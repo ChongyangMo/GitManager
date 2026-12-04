@@ -1,9 +1,10 @@
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 
 namespace GitManager.Services.GitHub;
 
-public sealed record GitHubRepositoryPermissions(string Login, bool HasAdmin, bool? HasDeleteScope);
+public sealed record GitHubRepositoryPermissions(string Login, bool HasAdmin, bool? HasDeleteScope, bool? HasAdministrationRead);
 
 public sealed partial class GitHubRepositoryClient
 {
@@ -19,7 +20,20 @@ public sealed partial class GitHubRepositoryClient
         if (!response.IsSuccessStatusCode) throw Failure(response);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
         CheckRepositoryAddress(body.RootElement, address);
-        return new(login, HasAdminPermission(body.RootElement), ReadDeleteScope(response));
+        bool admin = HasAdminPermission(body.RootElement);
+        bool? deleteScope = ReadDeleteScope(response);
+        bool? administrationRead = null;
+        if (admin && deleteScope is null)
+        {
+            using var management = await _http.GetAsync(address.ApiPath + "/actions/permissions", token);
+            administrationRead = management.StatusCode switch
+            {
+                HttpStatusCode.OK => true,
+                HttpStatusCode.Forbidden or HttpStatusCode.NotFound => false,
+                _ => null
+            };
+        }
+        return new(login, admin, deleteScope, administrationRead);
     }
 
     private bool? ReadDeleteScope(HttpResponseMessage response)

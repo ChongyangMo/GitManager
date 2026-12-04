@@ -66,22 +66,60 @@ public partial class SettingsWindow
     private async void SaveGitHubManagementTokenClicked(object sender, RoutedEventArgs e)
         => await WithGitHubRepositoryAsync(async (address, root, token) =>
         {
-            var check = await _main.Git.SaveGitHubManagementTokenAsync(root, address, GitHubManagementTokenBox.Password, token);
+            var check = await _main.Git.SaveGitHubManagementTokenAsync(root, address, GitHubManagementTokenBox.Password, ShareGitHubTokenForOwner, token);
             if (_closed) return;
-            GitHubManagementTokenBox.Clear();
-            ShowGitHubPermissionResult(check, "已保存令牌\n");
-            if (root is not null) _main.ReloadGitHubVisibility();
+            ShowSavedGitHubToken(root, check);
+        });
+
+    private async void ReuseGitHubManagementTokenClicked(object sender, RoutedEventArgs e)
+        => await WithGitHubRepositoryAsync(async (address, root, token) =>
+        {
+            var sourceField = new FormField("已保存令牌的仓库");
+            GitHubRepositoryAddress? Source()
+            {
+                string input = sourceField.Value.Trim();
+                return GitHubRepositoryAddress.Parse(input) ?? GitHubRepositoryAddress.ParseName(
+                    input.Contains('/') ? input : address.Owner + "/" + input);
+            }
+            var dialog = new FormWindow("复用 GitHub 管理令牌", sourceField)
+            {
+                Owner = this,
+                Validate = () => string.Equals(Source()?.Owner, address.Owner, StringComparison.OrdinalIgnoreCase)
+                    ? null : "请输入同一所有者下的仓库名，或所有者/仓库。"
+            };
+            if (dialog.ShowDialog() != true)
+            {
+                GitHubPermissionStatus.Visibility = Visibility.Collapsed;
+                return;
+            }
+            var check = await _main.Git.ReuseGitHubManagementTokenAsync(root, address, Source()!, ShareGitHubTokenForOwner, token);
+            if (!_closed) ShowSavedGitHubToken(root, check);
         });
 
     private async void RemoveGitHubManagementTokenClicked(object sender, RoutedEventArgs e)
         => await WithGitHubRepositoryAsync((address, root, _) =>
         {
-            bool removed = GitHubManagementCredentials.Remove(address);
+            bool removed = GitHubManagementCredentials.Remove(address, ShareGitHubTokenForOwner);
             GitHubManagementTokenBox.Clear();
-            ShowGitHubPermissionStatus(removed ? "已移除令牌，现使用 Git 凭据管理器。" : "此仓库使用 Git 凭据管理器。");
+            ShowGitHubPermissionStatus(removed ? "已移除所选范围的令牌。" : "所选范围没有已保存的令牌。");
             if (root is not null) _main.ReloadGitHubVisibility();
             return Task.CompletedTask;
         });
+
+    private bool ShareGitHubTokenForOwner => ShareGitHubManagementTokenBox.IsChecked == true;
+
+    private void GitHubManagementScopeChanged(object sender, RoutedEventArgs e)
+    {
+        if (RemoveGitHubManagementTokenButton is not null)
+            RemoveGitHubManagementTokenButton.Content = ShareGitHubTokenForOwner ? "移除共用令牌" : "移除令牌";
+    }
+
+    private void ShowSavedGitHubToken(string? root, GitHubPermissionCheck check)
+    {
+        GitHubManagementTokenBox.Clear();
+        ShowGitHubPermissionResult(check, "已保存令牌\n");
+        if (root is not null) _main.ReloadGitHubVisibility();
+    }
 
     private async Task WithGitHubRepositoryAsync(Func<GitHubRepositoryAddress, string?, CancellationToken, Task> action)
     {
@@ -122,6 +160,8 @@ public partial class SettingsWindow
         {
             true => "已授予 delete_repo",
             false => "缺少 delete_repo",
+            null when permissions.HasAdministrationRead == false => "令牌未通过管理权限读取",
+            null when permissions.HasAdministrationRead == true => "管理权限可读，删除需 Administration 读写",
             null => "请在 GitHub 核对 Administration 读写权限"
         };
         ShowGitHubPermissionStatus($"{prefix}{permissions.Login} · {check.CredentialSource}\n仓库读取 可用　仓库管理员 {admin}\n删除仓库 {deletion}");

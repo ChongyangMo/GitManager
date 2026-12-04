@@ -652,11 +652,15 @@
                                                      BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1"
                                                      AutomationProperties.Name="GitHub 管理令牌" PasswordChanged="GitHubManagementTokenChanged" />
                                     </Grid>
+                                    <CheckBox x:Name="ShareGitHubManagementTokenBox" Content="同一所有者的仓库共用" Margin="116,0,0,8"
+                                              Checked="GitHubManagementScopeChanged" Unchecked="GitHubManagementScopeChanged" />
                                     <WrapPanel Margin="116,0,0,0">
                                         <Button Content="检测权限" Click="CheckGitHubPermissionsClicked" Style="{StaticResource CompactButton}" Margin="0,0,6,4" />
                                         <Button x:Name="SaveGitHubManagementTokenButton" Content="保存令牌" Click="SaveGitHubManagementTokenClicked"
                                                 Style="{StaticResource CompactButton}" IsEnabled="False" Margin="0,0,6,4" />
-                                        <Button Content="移除令牌" Click="RemoveGitHubManagementTokenClicked" Style="{StaticResource CompactQuietButton}" Margin="0,0,6,4" />
+                                        <Button Content="复用令牌…" Click="ReuseGitHubManagementTokenClicked" Style="{StaticResource CompactButton}" Margin="0,0,6,4" />
+                                        <Button x:Name="RemoveGitHubManagementTokenButton" Content="移除令牌" Click="RemoveGitHubManagementTokenClicked"
+                                                Style="{StaticResource CompactQuietButton}" Margin="0,0,6,4" />
                                         <Button Content="创建令牌 ↗" Click="OpenGitHubTokenSettingsClicked" Style="{StaticResource CompactQuietButton}" Margin="0,0,0,4" />
                                     </WrapPanel>
                                 </StackPanel>
