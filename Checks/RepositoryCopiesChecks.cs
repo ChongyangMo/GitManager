@@ -34,8 +34,11 @@ internal static partial class Program
                 File.WriteAllText(settingsPath, JsonSerializer.Serialize(actual.Value));
                 using var model = new MainViewModel(new SettingsStore(settingsPath));
                 foreach (var bookmark in model.Repositories)
-                    bookmark.UpdateDisplayName(await RepositoryDisplayName.ReadAsync(model.Git, bookmark.Path));
-                var sameName = model.Repositories.GroupBy(item => item.Name, StringComparer.OrdinalIgnoreCase).First(group => group.Count() > 1).ToArray();
+                {
+                    var (address, _) = await RepositoryRemoteGroup.ReadAsync(model.Git, bookmark.Path, "", "");
+                    bookmark.UpdateRepositoryIdentity(address);
+                }
+                var sameName = model.GetSameNameRepositories(model.Repositories.First(item => item.HasNameConflict)).ToArray();
                 Check(sameName.All(item => item.HasNameConflict), "真实同名仓库全部标记提示，不合并列表");
                 Check(model.Repositories.Count == actual.Value.Repositories.Distinct(StringComparer.OrdinalIgnoreCase).Count(), "独立本地仓库均保留");
                 var window = new RepositoryCopiesWindow(model, sameName) { ShowInTaskbar = false, ShowActivated = false,

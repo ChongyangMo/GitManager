@@ -1,5 +1,6 @@
 using GitManager.Models;
 using GitManager.Services;
+using GitManager.Services.Repositories;
 
 namespace GitManager.ViewModels;
 
@@ -71,7 +72,13 @@ public sealed partial class MainViewModel
             string root = await Git.OpenAsync(path, _lifetimeCancellation.Token);
             if (_disposed || IsBusy || generation != _repositoryOpenGeneration) return;
             var bookmark = Repositories.FirstOrDefault(item => string.Equals(item.Path, root, StringComparison.OrdinalIgnoreCase));
-            if (bookmark is null) { bookmark = new RepositoryBookmark(root); Repositories.Add(bookmark); }
+            if (bookmark is null)
+            {
+                DependencyRepositoryPolicy.RememberManualAddition(Settings.Value, root);
+                bookmark = new RepositoryBookmark(root);
+                ApplyRemoteHostLabel(bookmark);
+                Repositories.Add(bookmark);
+            }
             Settings.Value.IgnoredRepositories.RemoveAll(item => string.Equals(item, root, StringComparison.OrdinalIgnoreCase));
             await OpenRepositoryAsync(root);
             _ = RefreshRepositoryNameAsync(bookmark);

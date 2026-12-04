@@ -36,8 +36,7 @@ public sealed partial class MainViewModel
         _snapshotRoot = _versionRoot = Root;
         _hasHead = snapshot.HasHead;
         Remote = snapshot.Remote;
-        Repository?.UpdateDisplayName(Services.Repositories.RepositoryDisplayName.FromRemote(snapshot.Remote));
-        if (snapshot.Remote.Length > 0) Repository?.UpdateRepositoryTarget(snapshot.Remote);
+        Repository?.UpdateRepositoryIdentity(snapshot.Remote.Length > 0 ? snapshot.Remote : content.Versions.ServiceCloudUrl);
         UserName = snapshot.UserName; UserEmail = snapshot.UserEmail;
         if (UserEmail.Length == 0) _ = EnsureCommitEmailAsync();
         CommitMessage = view.Message;

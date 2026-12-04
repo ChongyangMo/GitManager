@@ -29,8 +29,13 @@ internal static partial class Program
                 store.Value.Qwen.Enabled = false;
                 store.Save();
                 using var model = new MainViewModel(store);
+                var addresses = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var bookmark in model.Repositories)
-                    bookmark.UpdateDisplayName(await RepositoryDisplayName.ReadAsync(model.Git, bookmark.Path));
+                {
+                    var (address, _) = await RepositoryRemoteGroup.ReadAsync(model.Git, bookmark.Path, "", "");
+                    addresses.Add(bookmark.Path, address);
+                    bookmark.UpdateRepositoryIdentity(address);
+                }
                 var copies = model.Repositories.ToArray();
                 Check(copies.Length == 2 && copies.All(copy => copy.HasNameConflict), "真实同名仓库初始显示提醒");
                 var window = new RepositoryCopiesWindow(model, copies) { ShowInTaskbar = false, ShowActivated = false,
@@ -57,13 +62,14 @@ internal static partial class Program
                     && reloadedStore.Value.IgnoredRepositories.Count == 0 && reloadedStore.Value.Repositories.Count == 2,
                     "配置持久保存仓库组合，不移除记录或加入扫描排除");
                 using var reloaded = new MainViewModel(reloadedStore);
-                foreach (var bookmark in reloaded.Repositories) bookmark.UpdateDisplayName(copies[0].Name);
+                foreach (var bookmark in reloaded.Repositories) bookmark.UpdateRepositoryIdentity(addresses[bookmark.Path]);
                 Check(reloaded.Repositories.All(copy => !copy.HasNameConflict), "重新加载配置后不再提醒");
                 reloaded.RetainRepositoryCopies(reloaded.Repositories.Reverse().ToArray());
                 Check(reloadedStore.Value.RetainedRepositoryPairs.Count == 1, "顺序颠倒不会重复保存组合");
                 Check(RepositoryCopyRetention.Contains(reloadedStore.Value.RetainedRepositoryPairs,
                     roots[1].ToUpperInvariant() + Path.DirectorySeparatorChar, roots[0].ToLowerInvariant()), "路径大小写和结尾分隔符不影响记忆");
                 var third = new RepositoryBookmark(Directory.GetCurrentDirectory());
+                third.UpdateRepositoryIdentity(addresses[copies[0].Path]);
                 third.UpdateDisplayName(copies[0].Name);
                 reloaded.Repositories.Add(third);
                 Check(reloaded.Repositories.All(copy => copy.HasNameConflict), "第三个同名目录出现时仍然提醒");

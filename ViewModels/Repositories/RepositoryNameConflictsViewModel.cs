@@ -37,6 +37,11 @@ public sealed partial class MainViewModel
         {
             foreach (var targetGroup in nameGroup.GroupBy(item => item.RepositoryTarget, StringComparer.OrdinalIgnoreCase))
             {
+                if (targetGroup.Key is null)
+                {
+                    foreach (var bookmark in targetGroup) bookmark.UpdateNameConflict([]);
+                    continue;
+                }
                 var copies = targetGroup.ToArray();
                 var unresolved = copies.ToDictionary(bookmark => bookmark, bookmark => copies.Where(other => other == bookmark
                     || !RepositoryCopyRetention.Contains(Settings.Value.RetainedRepositoryPairs, bookmark.Path, other.Path)).ToArray());
@@ -48,6 +53,6 @@ public sealed partial class MainViewModel
     }
 
     public IReadOnlyList<RepositoryBookmark> GetSameNameRepositories(RepositoryBookmark bookmark)
-        => Repositories.Where(item => string.Equals(item.Name, bookmark.Name, StringComparison.OrdinalIgnoreCase)
+        => bookmark.RepositoryTarget is null ? [] : Repositories.Where(item => string.Equals(item.Name, bookmark.Name, StringComparison.OrdinalIgnoreCase)
             && string.Equals(item.RepositoryTarget, bookmark.RepositoryTarget, StringComparison.OrdinalIgnoreCase)).ToArray();
 }

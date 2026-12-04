@@ -55,10 +55,13 @@ public static class RepositoryPaths
     {
         var repositories = settings.Repositories.Select(Actual).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var ignored = settings.IgnoredRepositories.Select(Actual).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var manual = settings.ManuallyAddedDependencyRepositories.Select(Actual).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         string? last = settings.LastRepository is null ? null : Actual(settings.LastRepository);
         bool changed = !repositories.SequenceEqual(settings.Repositories, StringComparer.Ordinal)
+            || !manual.SequenceEqual(settings.ManuallyAddedDependencyRepositories, StringComparer.Ordinal)
             || !ignored.SequenceEqual(settings.IgnoredRepositories, StringComparer.Ordinal) || last != settings.LastRepository;
         settings.Repositories = repositories;
+        settings.ManuallyAddedDependencyRepositories = manual;
         settings.IgnoredRepositories = ignored;
         settings.LastRepository = last;
         return changed;

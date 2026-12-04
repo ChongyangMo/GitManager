@@ -73,6 +73,10 @@ internal static partial class Program
             window.Show();
             try
             {
+                await CheckStartupRepositoryNamesAsync(Repo(
+                    Path.Combine("A1", ".sdk"), ["remote", "add", "origin", "https://github.com/openwch/ch32v003.git"]),
+                    Repo(Path.Combine("2835", ".sdk"), ["remote", "add", "origin", "https://github.com/openwch/ch570.git"]),
+                    Repo(Path.Combine("A1", "本地仓库")), Repo(Path.Combine("2835", "本地仓库")));
                 await viewModel.InitializeAsync(local);
                 var deadline = DateTimeOffset.UtcNow.AddSeconds(15);
                 while (viewModel.Repositories.Any(item => item.RemoteGroup.Length == 0) && DateTimeOffset.UtcNow < deadline) await Task.Delay(20);
@@ -111,5 +115,27 @@ internal static partial class Program
         };
         app.Run();
         if (failure is not null) throw new InvalidOperationException("导航栏分组检查失败。", failure);
+    }
+
+    private static async Task CheckStartupRepositoryNamesAsync(string sdkA, string sdkB, string localA, string localB)
+    {
+        var settings = new SettingsStore(Path.Combine(CheckDirectories.Create("StartupRepositoryNames"), "settings.json"));
+        settings.Value.RepositoryDiscovery.Enabled = false;
+        settings.Value.Repositories = [sdkA, sdkB, localA, localB];
+        using var model = new MainViewModel(settings);
+        var sdkBookmarks = model.Repositories.Take(2).ToArray();
+        Check(model.Repositories.All(item => !item.HasNameConflict) && model.GetSameNameRepositories(sdkBookmarks[0]).Count == 0,
+            "启动时仓库配置尚未读取，同名目录不显示提醒，也不能打开比较");
+        bool sdkConflict = false;
+        foreach (var item in sdkBookmarks)
+            item.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(RepositoryBookmark.HasNameConflict) && item.HasNameConflict) sdkConflict = true;
+            };
+        await model.DiscoverRepositoriesAsync(showStatus: false);
+        Check(!sdkConflict && sdkBookmarks.Select(item => item.Name).SequenceEqual(["ch32v003", "ch570"]),
+            "两个固件依赖仓库读取配置后显示实际名称，过程中没有闪出同名提醒");
+        Check(model.Repositories.Skip(2).All(item => item.HasNameConflict && model.GetSameNameRepositories(item).Count == 2),
+            "已确认没有远程地址的同名本地仓库仍然显示提醒");
     }
 }

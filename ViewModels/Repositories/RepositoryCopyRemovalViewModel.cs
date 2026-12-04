@@ -23,16 +23,20 @@ public sealed partial class MainViewModel
             if (_workspaceWarmupTask is { } warmup) await warmup;
             var previousRepositories = Settings.Value.Repositories;
             var previousIgnored = Settings.Value.IgnoredRepositories;
+            var previousManualDependencies = Settings.Value.ManuallyAddedDependencyRepositories;
             string? previousLast = Settings.Value.LastRepository;
             var remaining = Repositories.Where(item => item != bookmark).ToArray();
             Settings.Value.Repositories = remaining.Select(item => item.Path).ToList();
             Settings.Value.IgnoredRepositories = previousIgnored.Append(bookmark.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            Settings.Value.ManuallyAddedDependencyRepositories = previousManualDependencies
+                .Where(path => !string.Equals(path, bookmark.Path, StringComparison.OrdinalIgnoreCase)).ToList();
             if (Repository == bookmark) Settings.Value.LastRepository = remaining.FirstOrDefault()?.Path;
             try { Settings.Save(); }
             catch
             {
                 Settings.Value.Repositories = previousRepositories;
                 Settings.Value.IgnoredRepositories = previousIgnored;
+                Settings.Value.ManuallyAddedDependencyRepositories = previousManualDependencies;
                 Settings.Value.LastRepository = previousLast;
                 throw;
             }
@@ -44,6 +48,7 @@ public sealed partial class MainViewModel
             {
                 Settings.Value.Repositories = previousRepositories;
                 Settings.Value.IgnoredRepositories = previousIgnored;
+                Settings.Value.ManuallyAddedDependencyRepositories = previousManualDependencies;
                 Settings.Value.LastRepository = previousLast;
                 Settings.Save();
                 throw;

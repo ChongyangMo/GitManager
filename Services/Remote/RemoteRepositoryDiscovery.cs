@@ -1,3 +1,5 @@
+using GitManager.Services.Repositories;
+
 namespace GitManager.Services.Remote;
 
 public sealed record RemoteDiscoveryResult(IReadOnlyList<string> Repositories, IReadOnlyList<DiscoveredRemoteHost> AnnouncedHosts);
@@ -45,6 +47,7 @@ public sealed class RemoteRepositoryDiscovery(GitRepositoryService git)
             }
         }
 
-        return new(found.Order(StringComparer.OrdinalIgnoreCase).ToList(), announced);
+        return new(found.Where(path => !DependencyRepositoryPolicy.ContainsDependencyDirectory(path))
+            .Order(StringComparer.OrdinalIgnoreCase).ToList(), announced);
     }
 }

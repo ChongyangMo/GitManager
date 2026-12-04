@@ -10,7 +10,8 @@ public sealed class RepositoryBookmark(string path) : ObservableObject
     private string _hostLabel = "";
     private bool _hasNameConflict;
     private string _conflictHint = "";
-    private string _repositoryTarget = "";
+    // null 表示配置尚未读取，空字符串表示已确认没有目标地址。
+    private string? _repositoryTarget;
     private int? _pendingPushCount;
     private int _uncommittedCount;
     public int? PendingPushCount => _pendingPushCount;
@@ -55,7 +56,7 @@ public sealed class RepositoryBookmark(string path) : ObservableObject
         return true;
     }
     public string Name => _displayName ?? RemoteRepositoryPath.FileName(Path);
-    public string RepositoryTarget => _repositoryTarget;
+    public string? RepositoryTarget => _repositoryTarget;
     public bool HasNameConflict { get => _hasNameConflict; private set => Set(ref _hasNameConflict, value); }
     public string ConflictHint { get => _conflictHint; private set => Set(ref _conflictHint, value); }
     public void UpdateNameConflict(IReadOnlyList<RepositoryBookmark> copies)
@@ -67,7 +68,17 @@ public sealed class RepositoryBookmark(string path) : ObservableObject
     {
         if (Set(ref _displayName, string.IsNullOrWhiteSpace(name) ? null : name)) Notify(nameof(Name));
     }
-    public void UpdateRepositoryTarget(string? remote) => Set(ref _repositoryTarget, RepositoryTargetIdentity.FromRemote(remote), nameof(RepositoryTarget));
+    public void UpdateRepositoryIdentity(string remote)
+    {
+        string? name = RepositoryDisplayName.FromRemote(remote);
+        string target = RepositoryTargetIdentity.FromRemote(remote);
+        bool nameChanged = _displayName != name;
+        bool targetChanged = _repositoryTarget != target;
+        _displayName = name;
+        _repositoryTarget = target;
+        if (nameChanged) Notify(nameof(Name));
+        if (targetChanged) Notify(nameof(RepositoryTarget));
+    }
     public string RemoteGroup { get => _remoteGroup; private set => Set(ref _remoteGroup, value); }
     public void UpdateRemoteGroup(string group) => RemoteGroup = group;
     private string _remoteGroup = "";

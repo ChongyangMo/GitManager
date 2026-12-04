@@ -8,6 +8,7 @@ public sealed class AppSettings
     public string GitExecutablePath { get; set; } = @"C:\Program Files\Git\cmd\git.exe";
     public GitExecutionOptions GitExecution { get; set; } = new();
     public List<string> Repositories { get; set; } = [];
+    public List<string> ManuallyAddedDependencyRepositories { get; set; } = [];
     public string? LastRepository { get; set; }
     public string Theme { get; set; } = "System";
     public bool DiffUnifiedMode { get; set; } = true;
@@ -52,6 +53,7 @@ public sealed class SettingsStore
         string source = File.Exists(FilePath) ? FilePath : Path.Combine(AppContext.BaseDirectory, "appsettings.json");
         Value = File.Exists(source) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(source)) ?? throw new InvalidDataException("配置文件内容为空。") : new();
         Value.Repositories ??= [];
+        Value.ManuallyAddedDependencyRepositories ??= [];
         Value.GitExecution ??= new();
         Value.GitHub ??= new();
         Value.WorkspaceLayout ??= new();
@@ -102,10 +104,13 @@ public sealed class SettingsStore
                 }
             }
         }
-        if (Repositories.RepositoryPaths.Refresh(Value) && File.Exists(FilePath))
+        bool pathsChanged = Repositories.RepositoryPaths.Refresh(Value);
+        bool dependenciesRemoved = Repositories.DependencyRepositoryPolicy.RemoveAutomaticBookmarks(Value);
+        if ((pathsChanged || dependenciesRemoved) && File.Exists(FilePath))
         {
             Save();
-            AppLog.Write("已按磁盘实际目录名更新仓库路径记录");
+            if (pathsChanged) AppLog.Write("已按磁盘实际目录名更新仓库路径记录");
+            if (dependenciesRemoved) AppLog.Write("已清理依赖目录的自动仓库记录");
         }
         if (string.IsNullOrWhiteSpace(Value.ServiceCloud.GitBaseUrl))
         {
